@@ -998,6 +998,7 @@ class ApiClient {
     flagged?: boolean
     featured?: boolean
     frozen?: boolean
+    shadowBanned?: boolean
     category?: string
   }) {
     const queryParams = new URLSearchParams()
@@ -1013,6 +1014,7 @@ class ApiClient {
     if (params?.status) queryParams.append('status', params.status)
     if (params?.sort) queryParams.append('sort', params.sort)
     if (params?.userId) queryParams.append('userId', params.userId)
+    if (params?.shadowBanned !== undefined) queryParams.append('shadowBanned', params.shadowBanned.toString())
     if (params?.flagged !== undefined) queryParams.append('flagged', params.flagged.toString())
     if (params?.featured !== undefined) queryParams.append('featured', params.featured.toString())
     if (params?.frozen !== undefined) queryParams.append('frozen', params.frozen.toString())
@@ -1689,14 +1691,30 @@ class ApiClient {
     page?: number
     limit?: number
     status?: string
+    shadowBanned?: boolean
   }) {
     const queryParams = new URLSearchParams()
     if (params?.page) queryParams.append('page', params.page.toString())
     if (params?.limit) queryParams.append('limit', params.limit.toString())
-    if (params?.status) queryParams.append('status', params.status)
+    if (params?.status && params.status !== 'all') queryParams.append('status', params.status)
+    if (params?.shadowBanned !== undefined) queryParams.append('shadowBanned', params.shadowBanned.toString())
 
     const queryString = queryParams.toString()
     return this.request(`/approver/posts/all${queryString ? `?${queryString}` : ''}`)
+  }
+
+  async approverShadowBanPost(postId: string, reason?: string) {
+    return this.request(`/approver/posts/${postId}/shadow-ban`, {
+      method: 'PUT',
+      body: JSON.stringify({ shadow_banned: true, reason }),
+    })
+  }
+
+  async approverUnShadowBanPost(postId: string) {
+    return this.request(`/approver/posts/${postId}/shadow-ban`, {
+      method: 'PUT',
+      body: JSON.stringify({ shadow_banned: false }),
+    })
   }
 
   async getApproverFlaggedPosts(params?: {

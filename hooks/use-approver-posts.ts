@@ -4,7 +4,7 @@ import { normalizePagination } from '@/lib/pagination'
 import type { ChallengeContext } from '@/lib/types/challenge'
 import type { LegacyMediaFields, PostPlaybackFields } from '@/lib/types/media'
 
-export type ApproverPostVariant = 'pending' | 'suspended' | 'flagged' | 'approved'
+export type ApproverPostVariant = 'pending' | 'suspended' | 'flagged' | 'approved' | 'all'
 
 export interface ApproverReviewPost extends PostPlaybackFields, LegacyMediaFields {
   id: string
@@ -18,6 +18,7 @@ export interface ApproverReviewPost extends PostPlaybackFields, LegacyMediaField
   suspended_at?: string
   suspend_reason?: string
   report_count?: number
+  is_shadow_banned?: boolean
   challenge_context?: ChallengeContext | null
   user?: {
     id?: string
@@ -44,6 +45,8 @@ function variantToSearchStatus(variant: ApproverPostVariant): string {
       return 'flagged'
     case 'approved':
       return 'approved'
+    case 'all':
+      return 'all'
   }
 }
 
@@ -54,8 +57,11 @@ export function useApproverPosts(options: {
   challenge_only?: boolean
   search?: string
   enabled?: boolean
+  /** Only meaningful for variant: 'all' -- narrows the otherwise-unfiltered listing. */
+  status?: string
+  shadowBanned?: boolean
 }) {
-  const { variant, page = 1, limit = 12, challenge_only, search = '', enabled = true } = options
+  const { variant, page = 1, limit = 12, challenge_only, search = '', enabled = true, status, shadowBanned } = options
   const q = search.trim()
   const [posts, setPosts] = useState<ApproverReviewPost[]>([])
   const [pagination, setPagination] = useState<{
@@ -99,6 +105,9 @@ export function useApproverPosts(options: {
           case 'approved':
             response = await apiClient.getApproverApprovedPosts({ page, limit })
             break
+          case 'all':
+            response = await apiClient.getApproverAllPosts({ page, limit, status, shadowBanned })
+            break
         }
       }
 
@@ -115,7 +124,7 @@ export function useApproverPosts(options: {
     } finally {
       setLoading(false)
     }
-  }, [variant, page, limit, challenge_only, q, enabled])
+  }, [variant, page, limit, challenge_only, q, enabled, status, shadowBanned])
 
   useEffect(() => {
     void fetchPosts()

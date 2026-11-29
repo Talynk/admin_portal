@@ -6,31 +6,137 @@ import { ApproverProtectedRoute } from "@/components/approver-protected-route"
 import { ApproverLayout } from "@/components/approver-layout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ApproverPostReviewQueue } from "@/components/approver-post-review-queue"
+import { ReviewFeedPanel, type ReviewFeedAction, type ReviewFeedPost } from "@/components/review-feed-panel"
+import { useApproverPosts } from "@/hooks/use-approver-posts"
+import { useApproverAuth } from "@/components/approver-auth-provider"
+import { apiClient } from "@/lib/api-client"
+import { toast } from "@/hooks/use-toast"
+import { Film, Ban, EyeOff, Eye, CheckCircle } from "lucide-react"
 
-type ContentTab = "suspended" | "pending" | "reviewed"
+type ContentTab = "suspended" | "pending" | "reviewed" | "all"
 
 export default function ApproverContentPage() {
   const searchParams = useSearchParams()
   const tabParam = searchParams.get("tab")
   const [activeTab, setActiveTab] = useState<ContentTab>("suspended")
+  const { approver } = useApproverAuth()
+  const canShadowBan = !!approver?.permissions?.includes("shadow_ban")
+
+  const [reviewFeedOpen, setReviewFeedOpen] = useState(false)
+  const [feedPage, setFeedPage] = useState(1)
+  const [feedStatus, setFeedStatus] = useState("all")
+  const [feedShadowBan, setFeedShadowBan] = useState<"all" | "only" | "exclude">("all")
 
   useEffect(() => {
-    if (tabParam === "pending" || tabParam === "reviewed" || tabParam === "suspended") {
+    if (tabParam === "pending" || tabParam === "reviewed" || tabParam === "suspended" || tabParam === "all") {
       setActiveTab(tabParam)
     }
   }, [tabParam])
+
+  useEffect(() => {
+    setFeedPage(1)
+  }, [feedStatus, feedShadowBan])
+
+  // "All Content" view backing the Review Feed -- every status, admin-style,
+  // unlike the other tabs which are each pinned to one status.
+  const { posts, pagination, loading, refetch } = useApproverPosts({
+    variant: "all",
+    page: feedPage,
+    limit: 20,
+    status: feedStatus,
+    shadowBanned: feedShadowBan === "only" ? true : feedShadowBan === "exclude" ? false : undefined,
+    enabled: reviewFeedOpen,
+  })
+
+  const reviewFeedActions: ReviewFeedAction[] = [
+    {
+      key: "approve",
+      label: "Approve",
+      icon: CheckCircle,
+      variant: "default",
+      show: (p) => p.status === "draft",
+      onClick: async (p) => {
+        const res = await apiClient.approverApprovePost(p.id)
+        if (res.success) {
+          toast({ title: "Post approved" })
+          refetch()
+        } else {
+          toast({ title: "Approve failed", description: res.error, variant: "destructive" })
+        }
+      },
+    },
+    {
+      key: "suspend",
+      label: "Suspend",
+      icon: Ban,
+      variant: "destructive",
+      requiresReason: true,
+      show: (p) => p.status === "active",
+      onClick: async (p, reason) => {
+        const res = await apiClient.approverSuspendPost(p.id, reason || "")
+        if (res.success) {
+          toast({ title: "Post suspended" })
+          refetch()
+        } else {
+          toast({ title: "Suspend failed", description: res.error, variant: "destructive" })
+        }
+      },
+    },
+    ...(canShadowBan
+      ? ([
+          {
+            key: "shadow_ban",
+            label: "Shadow Ban",
+            icon: EyeOff,
+            show: (p: ReviewFeedPost) => !p.is_shadow_banned,
+            onClick: async (p: ReviewFeedPost, reason?: string) => {
+              const res = await apiClient.approverShadowBanPost(p.id, reason)
+              if (res.success) {
+                toast({ title: "Post shadow banned" })
+                refetch()
+              } else {
+                toast({ title: "Shadow ban failed", description: res.error, variant: "destructive" })
+              }
+            },
+          },
+          {
+            key: "unshadow_ban",
+            label: "Lift Shadow Ban",
+            icon: Eye,
+            show: (p: ReviewFeedPost) => !!p.is_shadow_banned,
+            onClick: async (p: ReviewFeedPost) => {
+              const res = await apiClient.approverUnShadowBanPost(p.id)
+              if (res.success) {
+                toast({ title: "Shadow ban lifted" })
+                refetch()
+              } else {
+                toast({ title: "Failed", description: res.error, variant: "destructive" })
+              }
+            },
+          },
+        ] as ReviewFeedAction[])
+      : []),
+  ]
 
   return (
     <ApproverProtectedRoute>
       <ApproverLayout>
         <div className="space-y-6">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Content Review</h1>
-            <p className="text-muted-foreground">
-              Review suspended posts and general draft submissions. For moderated challenge drafts
-              with participant documents, use the Challenges hub.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight">Content Review</h1>
+              <p className="text-muted-foreground">
+                Review suspended posts and general draft submissions. For moderated challenge drafts
+                with participant documents, use the Challenges hub.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setReviewFeedOpen(true)}>
+              <Film className="w-4 h-4 mr-1.5" />
+              Review Feed
+            </Button>
           </div>
 
           <Tabs
@@ -41,6 +147,7 @@ export default function ApproverContentPage() {
               <TabsTrigger value="suspended">Suspended</TabsTrigger>
               <TabsTrigger value="pending">Pending drafts</TabsTrigger>
               <TabsTrigger value="reviewed">Reviewed</TabsTrigger>
+              <TabsTrigger value="all">All Content</TabsTrigger>
             </TabsList>
 
             <TabsContent value="suspended" className="mt-4">
@@ -84,8 +191,62 @@ export default function ApproverContentPage() {
                 </CardContent>
               </Card>
             </TabsContent>
+
+            <TabsContent value="all" className="mt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>All content</CardTitle>
+                  <CardDescription>
+                    Every post regardless of status, for general content management -- same display
+                    as the other queues, just not limited to one status.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ApproverPostReviewQueue variant="all" />
+                </CardContent>
+              </Card>
+            </TabsContent>
           </Tabs>
         </div>
+
+        <ReviewFeedPanel
+          open={reviewFeedOpen}
+          onClose={() => setReviewFeedOpen(false)}
+          title="Content Review Feed"
+          posts={posts as unknown as ReviewFeedPost[]}
+          loading={loading}
+          hasMore={!!pagination && feedPage < pagination.totalPages}
+          onLoadMore={() => setFeedPage((p) => (pagination ? Math.min(pagination.totalPages, p + 1) : p))}
+          actions={reviewFeedActions}
+          filters={
+            <div className="flex flex-wrap gap-2">
+              <Select value={feedStatus} onValueChange={setFeedStatus}>
+                <SelectTrigger className="h-8 w-[140px] text-xs">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="suspended">Suspended</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={feedShadowBan}
+                onValueChange={(v) => setFeedShadowBan(v as typeof feedShadowBan)}
+              >
+                <SelectTrigger className="h-8 w-[160px] text-xs">
+                  <SelectValue placeholder="Shadow ban" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Shadow ban: Any</SelectItem>
+                  <SelectItem value="only">Shadow Banned Only</SelectItem>
+                  <SelectItem value="exclude">Not Shadow Banned</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          }
+        />
       </ApproverLayout>
     </ApproverProtectedRoute>
   )

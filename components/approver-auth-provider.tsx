@@ -13,6 +13,7 @@ interface Approver {
   phone_number?: string
   status: string
   role: 'approver'
+  permissions?: string[]
 }
 
 interface ApproverAuthContextType {
@@ -67,6 +68,7 @@ export function ApproverAuthProvider({ children }: { children: ReactNode }) {
           phone_number: user.phone_number,
           status: user.status,
           role: 'approver',
+          permissions: user.permissions,
         }
         setApprover(approverData)
         return true

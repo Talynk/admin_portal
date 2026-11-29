@@ -84,7 +84,9 @@ import {
   ChevronRight,
   Trash2,
   EyeOff,
+  Film,
 } from "lucide-react";
+import { ReviewFeedPanel, type ReviewFeedAction, type ReviewFeedPost } from "@/components/review-feed-panel";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -109,6 +111,8 @@ export default function ContentPage() {
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [shadowBanFilter, setShadowBanFilter] = useState<"all" | "only" | "exclude">("all");
+  const [reviewFeedOpen, setReviewFeedOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<any>(null);
   const [actionDialogOpen, setActionDialogOpen] = useState(false);
   const [actionType, setActionType] = useState<
@@ -191,7 +195,7 @@ export default function ContentPage() {
   // Reset to page 1 when search or filters change
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter, sortBy, sortOrder, activeTab]);
+  }, [debouncedSearch, statusFilter, shadowBanFilter, sortBy, sortOrder, activeTab]);
 
   // Determine status filter based on active tab and status filter dropdown
   const getStatusFilter = () => {
@@ -243,6 +247,7 @@ export default function ContentPage() {
     status: getStatusFilter(),
     sort: apiSort,
     featured: activeTab === "featured" ? true : undefined,
+    shadowBanned: shadowBanFilter === "only" ? true : shadowBanFilter === "exclude" ? false : undefined,
   });
 
   const runAdvancedSearch = async () => {
@@ -539,6 +544,54 @@ export default function ContentPage() {
     setVideoDialogOpen(true);
   };
 
+  const reviewFeedActions: ReviewFeedAction[] = [
+    {
+      key: "approve",
+      label: "Approve",
+      icon: CheckCircle,
+      variant: "default",
+      show: (p) => p.status === "draft",
+      onClick: (p) => approvePost(p.id),
+    },
+    {
+      key: "suspend",
+      label: "Suspend",
+      icon: Ban,
+      variant: "destructive",
+      requiresReason: true,
+      show: (p) => p.status === "active",
+      onClick: (p, reason) => suspendPost(p.id, reason || ""),
+    },
+    {
+      key: "feature",
+      label: "Feature",
+      icon: Star,
+      show: (p) => !p.is_featured,
+      onClick: (p) => featurePost(p.id),
+    },
+    {
+      key: "unfeature",
+      label: "Unfeature",
+      icon: StarOff,
+      show: (p) => !!p.is_featured,
+      onClick: (p) => unfeaturePost(p.id),
+    },
+    {
+      key: "shadow_ban",
+      label: "Shadow Ban",
+      icon: EyeOff,
+      show: (p) => !p.is_shadow_banned,
+      onClick: (p, reason) => shadowBanPost(p.id, reason),
+    },
+    {
+      key: "unshadow_ban",
+      label: "Lift Shadow Ban",
+      icon: Eye,
+      show: (p) => !!p.is_shadow_banned,
+      onClick: (p) => unShadowBanPost(p.id),
+    },
+  ];
+
   return (
     <ProtectedRoute>
       <DashboardLayout>
@@ -823,6 +876,19 @@ export default function ContentPage() {
                           <SelectItem value="suspended">Suspended</SelectItem>
                         </SelectContent>
                       </Select>
+                      <Select
+                        value={shadowBanFilter}
+                        onValueChange={(v) => setShadowBanFilter(v as typeof shadowBanFilter)}
+                      >
+                        <SelectTrigger className="w-full sm:w-[180px]">
+                          <SelectValue placeholder="Shadow ban visibility" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Shadow ban: Any</SelectItem>
+                          <SelectItem value="only">Shadow Banned Only</SelectItem>
+                          <SelectItem value="exclude">Not Shadow Banned</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <div className="flex gap-2">
                         <Button
                           variant={viewMode === "grid" ? "default" : "outline"}
@@ -839,6 +905,14 @@ export default function ContentPage() {
                           className="hover:bg-primary/90 hover:scale-105 transition-all duration-200"
                         >
                           <List className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setReviewFeedOpen(true)}
+                        >
+                          <Film className="w-4 h-4 mr-1.5" />
+                          Review Feed
                         </Button>
                       </div>
                     </div>
@@ -1574,6 +1648,45 @@ export default function ContentPage() {
             </div>
           </DialogContent>
         </Dialog>
+
+        <ReviewFeedPanel
+          open={reviewFeedOpen}
+          onClose={() => setReviewFeedOpen(false)}
+          title="Content Review Feed"
+          posts={filteredVideos as unknown as ReviewFeedPost[]}
+          loading={loading}
+          hasMore={page < totalPages}
+          onLoadMore={() => setPage((p) => Math.min(totalPages, p + 1))}
+          actions={reviewFeedActions}
+          filters={
+            <div className="flex flex-wrap gap-2">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-8 w-[140px] text-xs">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="suspended">Suspended</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={shadowBanFilter}
+                onValueChange={(v) => setShadowBanFilter(v as typeof shadowBanFilter)}
+              >
+                <SelectTrigger className="h-8 w-[160px] text-xs">
+                  <SelectValue placeholder="Shadow ban" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Shadow ban: Any</SelectItem>
+                  <SelectItem value="only">Shadow Banned Only</SelectItem>
+                  <SelectItem value="exclude">Not Shadow Banned</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          }
+        />
       </DashboardLayout>
     </ProtectedRoute>
   );
