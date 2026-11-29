@@ -131,7 +131,8 @@ export function ReviewFeedPanel({
               key={post.id}
               source={post}
               autoPlay
-              className="h-full w-full !aspect-auto rounded-none"
+              fill
+              className="rounded-none"
               title={post.title}
             />
 

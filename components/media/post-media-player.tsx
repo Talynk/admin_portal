@@ -152,11 +152,14 @@ export function PostMediaPlayer({
   autoPlay,
   className,
   title,
+  fill,
 }: {
   source: MediaSource | null | undefined
   autoPlay?: boolean
   className?: string
   title?: string | null
+  /** Fill the parent box edge-to-edge instead of the default fixed aspect-video card. */
+  fill?: boolean
 }) {
   const playback = resolvePlayback(source)
   const [imageFailed, setImageFailed] = useState(false)
@@ -193,7 +196,8 @@ export function PostMediaPlayer({
   return (
     <div
       className={cn(
-        'relative aspect-video w-full overflow-hidden rounded-lg bg-muted/40 dark:bg-muted/20',
+        'relative w-full overflow-hidden bg-muted/40 dark:bg-muted/20',
+        fill ? 'h-full' : 'aspect-video rounded-lg',
         className
       )}
     >
