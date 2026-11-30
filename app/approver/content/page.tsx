@@ -167,7 +167,7 @@ export default function ApproverContentPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ApproverPostReviewQueue variant="suspended" />
+                  <ApproverPostReviewQueue variant="suspended" canShadowBan={canShadowBan} />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -183,7 +183,7 @@ export default function ApproverContentPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ApproverPostReviewQueue variant="pending" showChallengeOnlyToggle />
+                  <ApproverPostReviewQueue variant="pending" showChallengeOnlyToggle canShadowBan={canShadowBan} />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -195,7 +195,7 @@ export default function ApproverContentPage() {
                   <CardDescription>Posts you have previously approved.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ApproverPostReviewQueue variant="approved" />
+                  <ApproverPostReviewQueue variant="approved" canShadowBan={canShadowBan} />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -210,7 +210,7 @@ export default function ApproverContentPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ApproverPostReviewQueue variant="all" />
+                  <ApproverPostReviewQueue variant="all" canShadowBan={canShadowBan} />
                 </CardContent>
               </Card>
             </TabsContent>

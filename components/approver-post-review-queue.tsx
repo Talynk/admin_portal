@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Card, CardContent } from '@/components/ui/card'
-import { Loader2, Ban, CheckCircle, Search, XCircle } from 'lucide-react'
+import { Loader2, Ban, CheckCircle, Search, XCircle, EyeOff, Eye } from 'lucide-react'
 import { useApproverPosts, type ApproverPostVariant, type ApproverReviewPost } from '@/hooks/use-approver-posts'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { ReviewMediaCard } from '@/components/media/review-media-card'
@@ -34,15 +34,19 @@ import {
 export function ApproverPostReviewQueue({
   variant,
   showChallengeOnlyToggle = false,
+  canShadowBan = false,
 }: {
   variant: ApproverPostVariant
   showChallengeOnlyToggle?: boolean
+  /** Shows a Shadow Ban / Lift Shadow Ban button on each card when true. */
+  canShadowBan?: boolean
 }) {
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const debouncedSearch = useDebouncedValue(searchInput, 400)
   const [challengeOnly, setChallengeOnly] = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
+  const [shadowBanLoadingId, setShadowBanLoadingId] = useState<string | null>(null)
   const [selectedPost, setSelectedPost] = useState<ApproverReviewPost | null>(null)
   const [mediaOpen, setMediaOpen] = useState(false)
   const [actionDialogOpen, setActionDialogOpen] = useState(false)
@@ -73,6 +77,27 @@ export function ApproverPostReviewQueue({
     })
     if (isStaleQueueItemError(res)) {
       await refetch()
+    }
+  }
+
+  const toggleShadowBan = async (post: ApproverReviewPost) => {
+    setShadowBanLoadingId(post.id)
+    try {
+      const res = post.is_shadow_banned
+        ? await apiClient.approverUnShadowBanPost(post.id)
+        : await apiClient.approverShadowBanPost(post.id)
+      if (res.success) {
+        toast({ title: post.is_shadow_banned ? 'Shadow ban lifted' : 'Post shadow banned' })
+        await refetch()
+      } else {
+        toast({
+          title: post.is_shadow_banned ? 'Failed to lift shadow ban' : 'Shadow ban failed',
+          description: res.error,
+          variant: 'destructive',
+        })
+      }
+    } finally {
+      setShadowBanLoadingId(null)
     }
   }
 
@@ -211,21 +236,42 @@ export function ApproverPostReviewQueue({
                     Approved {new Date(post.approved_at).toLocaleString()}
                   </p>
                 ) : null}
-                {!readOnly ? (
+                {!readOnly || canShadowBan ? (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <Button size="sm" onClick={() => openAction(post, 'approve')} disabled={actionLoading}>
-                      <CheckCircle className="h-4 w-4 mr-1" />
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => openAction(post, 'reject')}
-                      disabled={actionLoading}
-                    >
-                      <XCircle className="h-4 w-4 mr-1" />
-                      Reject
-                    </Button>
+                    {!readOnly ? (
+                      <>
+                        <Button size="sm" onClick={() => openAction(post, 'approve')} disabled={actionLoading}>
+                          <CheckCircle className="h-4 w-4 mr-1" />
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => openAction(post, 'reject')}
+                          disabled={actionLoading}
+                        >
+                          <XCircle className="h-4 w-4 mr-1" />
+                          Reject
+                        </Button>
+                      </>
+                    ) : null}
+                    {canShadowBan ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void toggleShadowBan(post)}
+                        disabled={shadowBanLoadingId === post.id}
+                      >
+                        {shadowBanLoadingId === post.id ? (
+                          <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                        ) : post.is_shadow_banned ? (
+                          <Eye className="h-4 w-4 mr-1" />
+                        ) : (
+                          <EyeOff className="h-4 w-4 mr-1" />
+                        )}
+                        {post.is_shadow_banned ? 'Lift Shadow Ban' : 'Shadow Ban'}
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </CardContent>
