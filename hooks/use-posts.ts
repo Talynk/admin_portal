@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient, ApiResponse } from '@/lib/api-client'
 
 export interface Post {
@@ -119,14 +119,26 @@ interface UsePostsParams {
   featured?: boolean
   frozen?: boolean
   shadowBanned?: boolean
+  /**
+   * For an infinite-scroll feed instead of a paged grid: each higher `page`
+   * appends to the existing list (merging by id) instead of replacing it.
+   * Any other param changing, or `page` going back to 1, starts over.
+   */
+  accumulate?: boolean
 }
 
 export function usePosts(params: UsePostsParams = {}) {
+  const { accumulate = false } = params
   const [posts, setPosts] = useState<Post[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
+  const resetKey = JSON.stringify([
+    params.limit, params.search, params.status, params.sort,
+    params.userId, params.flagged, params.featured, params.frozen, params.shadowBanned,
+  ])
+  const lastResetKeyRef = useRef(resetKey)
 
   const fetchPosts = useCallback(async () => {
     try {
@@ -148,7 +160,19 @@ export function usePosts(params: UsePostsParams = {}) {
       if (response.success && response.data) {
         const data = response.data as PostsResponse
         const list = Array.isArray(data.posts) ? data.posts : []
-        setPosts(list)
+        if (!accumulate) {
+          setPosts(list)
+        } else {
+          const isFreshQuery = lastResetKeyRef.current !== resetKey || page === 1
+          lastResetKeyRef.current = resetKey
+          setPosts((prev) => {
+            if (isFreshQuery) return list
+            const byId = new Map(list.map((p) => [p.id, p]))
+            const merged = prev.map((p) => byId.get(p.id) ?? p)
+            const existingIds = new Set(prev.map((p) => p.id))
+            return [...merged, ...list.filter((p) => !existingIds.has(p.id))]
+          })
+        }
         const pag = data.pagination
         if (pag && typeof pag.total === 'number') {
           setTotal(pag.total)
@@ -166,7 +190,8 @@ export function usePosts(params: UsePostsParams = {}) {
     } finally {
       setLoading(false)
     }
-  }, [params.page, params.limit, params.search, params.status, params.sort, params.userId, params.flagged, params.featured, params.frozen, params.shadowBanned])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.page, params.limit, params.search, params.status, params.sort, params.userId, params.flagged, params.featured, params.frozen, params.shadowBanned, accumulate, resetKey])
 
   useEffect(() => {
     fetchPosts()

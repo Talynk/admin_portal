@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '@/lib/api-client'
 import { normalizePagination } from '@/lib/pagination'
 import type { ChallengeContext } from '@/lib/types/challenge'
@@ -60,8 +60,17 @@ export function useApproverPosts(options: {
   /** Only meaningful for variant: 'all' -- narrows the otherwise-unfiltered listing. */
   status?: string
   shadowBanned?: boolean
+  /**
+   * For an infinite-scroll feed instead of a paged grid: each higher `page`
+   * appends to the existing list (merging by id) instead of replacing it.
+   * Any other option changing, or `page` going back to 1, starts over.
+   */
+  accumulate?: boolean
 }) {
-  const { variant, page = 1, limit = 12, challenge_only, search = '', enabled = true, status, shadowBanned } = options
+  const {
+    variant, page = 1, limit = 12, challenge_only, search = '', enabled = true, status, shadowBanned,
+    accumulate = false,
+  } = options
   const q = search.trim()
   const [posts, setPosts] = useState<ApproverReviewPost[]>([])
   const [pagination, setPagination] = useState<{
@@ -72,6 +81,8 @@ export function useApproverPosts(options: {
   } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const resetKey = JSON.stringify([variant, limit, challenge_only, q, status, shadowBanned])
+  const lastResetKeyRef = useRef(resetKey)
 
   const fetchPosts = useCallback(async () => {
     if (!enabled) return
@@ -112,19 +123,33 @@ export function useApproverPosts(options: {
       }
 
       if (response.success && response.data) {
-        setPosts(unwrapPosts(response.data))
+        const list = unwrapPosts(response.data)
+        if (!accumulate) {
+          setPosts(list)
+        } else {
+          const isFreshQuery = lastResetKeyRef.current !== resetKey || page === 1
+          lastResetKeyRef.current = resetKey
+          setPosts((prev) => {
+            if (isFreshQuery) return list
+            const byId = new Map(list.map((p) => [p.id, p]))
+            const merged = prev.map((p) => byId.get(p.id) ?? p)
+            const existingIds = new Set(prev.map((p) => p.id))
+            return [...merged, ...list.filter((p) => !existingIds.has(p.id))]
+          })
+        }
         setPagination(normalizePagination(response.data, limit))
       } else {
         setError(response.error ?? 'Failed to load posts')
-        setPosts([])
+        if (!accumulate) setPosts([])
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred')
-      setPosts([])
+      if (!accumulate) setPosts([])
     } finally {
       setLoading(false)
     }
-  }, [variant, page, limit, challenge_only, q, enabled, status, shadowBanned])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant, page, limit, challenge_only, q, enabled, status, shadowBanned, accumulate, resetKey])
 
   useEffect(() => {
     void fetchPosts()

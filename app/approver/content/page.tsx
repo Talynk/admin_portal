@@ -36,7 +36,9 @@ export default function ApproverContentPage() {
   const [reviewFeedOpen, setReviewFeedOpen] = useState(false)
   const [feedPage, setFeedPage] = useState(1)
   const [feedStatus, setFeedStatus] = useState("all")
-  const [feedShadowBan, setFeedShadowBan] = useState<"all" | "only" | "exclude">("all")
+  // Default to hiding shadow-banned content -- only show it when someone
+  // deliberately switches this to "Shadow Banned Only" (or "Any").
+  const [feedShadowBan, setFeedShadowBan] = useState<"all" | "only" | "exclude">("exclude")
 
   useEffect(() => {
     if (tabParam === "pending" || tabParam === "reviewed" || tabParam === "suspended" || tabParam === "all") {
@@ -57,6 +59,9 @@ export default function ApproverContentPage() {
     status: feedStatus,
     shadowBanned: feedShadowBan === "only" ? true : feedShadowBan === "exclude" ? false : undefined,
     enabled: reviewFeedOpen,
+    // The feed scrolls continuously -- each load-more page should add on to
+    // what's already showing, not replace it out from under the viewer.
+    accumulate: true,
   })
 
   const reviewFeedActions: ReviewFeedAction[] = [

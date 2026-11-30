@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Dialog,
   DialogContent,
@@ -47,6 +48,10 @@ export function ApproverPostReviewQueue({
   const [challengeOnly, setChallengeOnly] = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
   const [shadowBanLoadingId, setShadowBanLoadingId] = useState<string | null>(null)
+  // Only relevant on the "all" tab -- the other tabs are each already pinned
+  // to one status, and defaulting to "exclude" keeps shadow-banned content
+  // out of the normal review flow unless someone deliberately asks for it.
+  const [shadowBanFilter, setShadowBanFilter] = useState<'all' | 'only' | 'exclude'>('exclude')
   const [selectedPost, setSelectedPost] = useState<ApproverReviewPost | null>(null)
   const [mediaOpen, setMediaOpen] = useState(false)
   const [actionDialogOpen, setActionDialogOpen] = useState(false)
@@ -58,7 +63,7 @@ export function ApproverPostReviewQueue({
 
   useEffect(() => {
     setPage(1)
-  }, [debouncedSearch])
+  }, [debouncedSearch, shadowBanFilter])
 
   const { posts, pagination, loading, error, refetch } = useApproverPosts({
     variant,
@@ -67,6 +72,14 @@ export function ApproverPostReviewQueue({
     search: debouncedSearch,
     challenge_only:
       !debouncedSearch.trim() && showChallengeOnlyToggle && challengeOnly ? true : undefined,
+    shadowBanned:
+      variant === 'all'
+        ? shadowBanFilter === 'only'
+          ? true
+          : shadowBanFilter === 'exclude'
+            ? false
+            : undefined
+        : undefined,
   })
 
   const handleFailure = async (title: string, res: ChallengeApiErrorResponse) => {
@@ -180,6 +193,21 @@ export function ApproverPostReviewQueue({
               Challenge posts only
             </Label>
           </div>
+        ) : null}
+        {variant === 'all' ? (
+          <Select
+            value={shadowBanFilter}
+            onValueChange={(v) => setShadowBanFilter(v as typeof shadowBanFilter)}
+          >
+            <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectValue placeholder="Shadow ban visibility" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Shadow ban: Any</SelectItem>
+              <SelectItem value="only">Shadow Banned Only</SelectItem>
+              <SelectItem value="exclude">Not Shadow Banned</SelectItem>
+            </SelectContent>
+          </Select>
         ) : null}
       </div>
 

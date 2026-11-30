@@ -111,7 +111,10 @@ export default function ContentPage() {
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [shadowBanFilter, setShadowBanFilter] = useState<"all" | "only" | "exclude">("all");
+  // Default to hiding shadow-banned content -- it should only resurface when
+  // someone deliberately switches this to "Shadow Banned Only" (or "Any"),
+  // not mixed into the normal review flow by default.
+  const [shadowBanFilter, setShadowBanFilter] = useState<"all" | "only" | "exclude">("exclude");
   const [reviewFeedOpen, setReviewFeedOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<any>(null);
   const [actionDialogOpen, setActionDialogOpen] = useState(false);
@@ -146,6 +149,10 @@ export default function ContentPage() {
   const [advancedSearchLoading, setAdvancedSearchLoading] = useState(false);
   const [advancedSearchRun, setAdvancedSearchRun] = useState(false);
   const [page, setPage] = useState(1);
+  // The Review Feed scrolls continuously and accumulates pages, which is
+  // incompatible with the grid's paged (replace-per-page) pagination -- kept
+  // entirely separate so "load more" in the feed can never affect the grid.
+  const [feedPage, setFeedPage] = useState(1);
   const [platformStats, setPlatformStats] = useState<{
     videos: number;
     images: number;
@@ -195,6 +202,10 @@ export default function ContentPage() {
   // Reset to page 1 when search or filters change
   useEffect(() => {
     setPage(1);
+  }, [debouncedSearch, statusFilter, shadowBanFilter, sortBy, sortOrder, activeTab]);
+
+  useEffect(() => {
+    setFeedPage(1);
   }, [debouncedSearch, statusFilter, shadowBanFilter, sortBy, sortOrder, activeTab]);
 
   // Determine status filter based on active tab and status filter dropdown
@@ -248,6 +259,30 @@ export default function ContentPage() {
     sort: apiSort,
     featured: activeTab === "featured" ? true : undefined,
     shadowBanned: shadowBanFilter === "only" ? true : shadowBanFilter === "exclude" ? false : undefined,
+  });
+
+  // Same filters as the grid above, but its own accumulating page counter --
+  // the Review Feed scrolls through everything matching the filters in
+  // server (chronological) order, not just the grid's current page.
+  const {
+    posts: feedPosts,
+    loading: feedLoading,
+    totalPages: feedTotalPages,
+    approvePost: feedApprovePost,
+    suspendPost: feedSuspendPost,
+    featurePost: feedFeaturePost,
+    unfeaturePost: feedUnfeaturePost,
+    shadowBanPost: feedShadowBanPost,
+    unShadowBanPost: feedUnShadowBanPost,
+  } = usePosts({
+    page: feedPage,
+    limit: 20,
+    search: debouncedSearch || undefined,
+    status: getStatusFilter(),
+    sort: apiSort,
+    featured: activeTab === "featured" ? true : undefined,
+    shadowBanned: shadowBanFilter === "only" ? true : shadowBanFilter === "exclude" ? false : undefined,
+    accumulate: true,
   });
 
   const runAdvancedSearch = async () => {
@@ -544,6 +579,19 @@ export default function ContentPage() {
     setVideoDialogOpen(true);
   };
 
+  // Surface failures (including the "someone already acted on this" conflict
+  // responses) instead of letting the feed action silently no-op.
+  const runFeedAction = async (
+    label: string,
+    fn: () => Promise<{ success: boolean; error?: string }>
+  ) => {
+    const res = await fn();
+    if (!res.success) {
+      toast({ title: `${label} failed`, description: res.error, variant: "destructive" });
+    }
+    return res;
+  };
+
   const reviewFeedActions: ReviewFeedAction[] = [
     {
       key: "approve",
@@ -551,7 +599,7 @@ export default function ContentPage() {
       icon: CheckCircle,
       variant: "default",
       show: (p) => p.status === "draft",
-      onClick: (p) => approvePost(p.id),
+      onClick: (p) => runFeedAction("Approve", () => feedApprovePost(p.id)),
     },
     {
       key: "suspend",
@@ -560,35 +608,35 @@ export default function ContentPage() {
       variant: "destructive",
       requiresReason: true,
       show: (p) => p.status === "active",
-      onClick: (p, reason) => suspendPost(p.id, reason || ""),
+      onClick: (p, reason) => runFeedAction("Suspend", () => feedSuspendPost(p.id, reason || "")),
     },
     {
       key: "feature",
       label: "Feature",
       icon: Star,
       show: (p) => !p.is_featured,
-      onClick: (p) => featurePost(p.id),
+      onClick: (p) => runFeedAction("Feature", () => feedFeaturePost(p.id)),
     },
     {
       key: "unfeature",
       label: "Unfeature",
       icon: StarOff,
       show: (p) => !!p.is_featured,
-      onClick: (p) => unfeaturePost(p.id),
+      onClick: (p) => runFeedAction("Unfeature", () => feedUnfeaturePost(p.id)),
     },
     {
       key: "shadow_ban",
       label: "Shadow Ban",
       icon: EyeOff,
       show: (p) => !p.is_shadow_banned,
-      onClick: (p, reason) => shadowBanPost(p.id, reason),
+      onClick: (p, reason) => runFeedAction("Shadow ban", () => feedShadowBanPost(p.id, reason)),
     },
     {
       key: "unshadow_ban",
       label: "Lift Shadow Ban",
       icon: Eye,
       show: (p) => !!p.is_shadow_banned,
-      onClick: (p) => unShadowBanPost(p.id),
+      onClick: (p) => runFeedAction("Lift shadow ban", () => feedUnShadowBanPost(p.id)),
     },
   ];
 
@@ -1653,10 +1701,10 @@ export default function ContentPage() {
           open={reviewFeedOpen}
           onClose={() => setReviewFeedOpen(false)}
           title="Content Review Feed"
-          posts={filteredVideos as unknown as ReviewFeedPost[]}
-          loading={loading}
-          hasMore={page < totalPages}
-          onLoadMore={() => setPage((p) => Math.min(totalPages, p + 1))}
+          posts={feedPosts as unknown as ReviewFeedPost[]}
+          loading={feedLoading}
+          hasMore={feedPage < feedTotalPages}
+          onLoadMore={() => setFeedPage((p) => Math.min(feedTotalPages, p + 1))}
           actions={reviewFeedActions}
           filters={
             <div className="flex flex-wrap gap-2">
