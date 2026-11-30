@@ -22,8 +22,16 @@ export default function ApproverContentPage() {
   const searchParams = useSearchParams()
   const tabParam = searchParams.get("tab")
   const [activeTab, setActiveTab] = useState<ContentTab>("suspended")
-  const { approver } = useApproverAuth()
+  const { approver, refreshApprover } = useApproverAuth()
   const canShadowBan = !!approver?.permissions?.includes("shadow_ban")
+
+  // Permissions are cached at login and only refreshed on app mount; an
+  // admin can grant shadow_ban while this approver already has this page
+  // open from earlier, so pick up any change as soon as they land here.
+  useEffect(() => {
+    void refreshApprover()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const [reviewFeedOpen, setReviewFeedOpen] = useState(false)
   const [feedPage, setFeedPage] = useState(1)

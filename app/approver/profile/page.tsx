@@ -22,14 +22,28 @@ import {
   Shield
 } from "lucide-react"
 
+// Keep in sync with PERMISSION_OPTIONS on the admin approvers page.
+const PERMISSION_LABELS: Record<string, string> = {
+  approve_posts: "Approve posts",
+  reject_posts: "Reject posts",
+  suspend_posts: "Suspend posts",
+  review_flagged: "Review flagged content",
+  review_challenges: "Review challenge documents",
+  shadow_ban: "Shadow ban",
+}
+
 export default function ApproverProfilePage() {
-  const { approver } = useApproverAuth()
+  const { approver, refreshApprover } = useApproverAuth()
   const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     loadStats()
+    // Permissions are cached at login -- refresh here too so this page
+    // never shows a stale view of what an admin has since granted.
+    void refreshApprover()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const loadStats = async () => {
@@ -112,12 +126,29 @@ export default function ApproverProfilePage() {
                   <Shield className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm font-medium">Status</p>
-                    <Badge 
+                    <Badge
                       variant={approver?.status === 'active' ? 'default' : 'secondary'}
                       className="mt-1"
                     >
                       {approver?.status || 'Unknown'}
                     </Badge>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Shield className="h-4 w-4 text-muted-foreground mt-0.5" />
+                  <div>
+                    <p className="text-sm font-medium">Permissions</p>
+                    {approver?.permissions && approver.permissions.length > 0 ? (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {approver.permissions.map((p) => (
+                          <Badge key={p} variant="outline">
+                            {PERMISSION_LABELS[p] || p}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">None granted</p>
+                    )}
                   </div>
                 </div>
               </CardContent>

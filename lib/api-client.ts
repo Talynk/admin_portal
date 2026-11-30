@@ -1717,6 +1717,42 @@ class ApiClient {
     })
   }
 
+  /**
+   * `/auth/profile` is shared across roles and doesn't live under `/approver/`,
+   * so the generic `request()` token auto-detection (keyed on that prefix)
+   * would reach for the admin token instead. Called explicitly with the
+   * approver token so an already-logged-in approver can pick up permission
+   * changes an admin makes after their last login, without needing a
+   * logout/login round trip.
+   */
+  async getApproverProfile() {
+    if (typeof window === 'undefined') {
+      return { success: false, error: 'Not in browser context' } as ApiError
+    }
+    const token = localStorage.getItem('talentix_approver_token')
+    if (!token) {
+      return { success: false, error: 'No approver session' } as ApiError
+    }
+    try {
+      const response = await fetch(`${this.baseURL}/auth/profile`, {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        return { success: false, error: data.message || data.error || `HTTP ${response.status}` } as ApiError
+      }
+      return { success: true, data: data.data } as ApiResponse<{ user: any }>
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Network error',
+      } as ApiError
+    }
+  }
+
   async getApproverFlaggedPosts(params?: {
     page?: number
     limit?: number
