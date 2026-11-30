@@ -71,6 +71,12 @@ export function ApproverAuthProvider({ children }: { children: ReactNode }) {
 
   const refreshApprover = async () => {
     const res = await apiClient.getApproverProfile()
+    // Logout may have run while this request was in flight -- don't
+    // resurrect a session (and rewrite localStorage) the approver just
+    // cleared.
+    if (typeof window !== 'undefined' && !localStorage.getItem('talentix_approver_token')) {
+      return
+    }
     if (res.success && res.data?.user) {
       const user = res.data.user
       setApprover((prev) => {
@@ -127,7 +133,12 @@ export function ApproverAuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     apiClient.approverLogout()
     setApprover(null)
-    router.push('/approver/login')
+    // Straight to the real login page -- `/approver/login` is only a
+    // redirect shim (it immediately bounces to `/` itself), so going
+    // through it here just adds an extra render/flash on every logout.
+    // replace (not push) so logout doesn't leave the authenticated page
+    // reachable via the back button.
+    router.replace('/')
   }
 
   return (
