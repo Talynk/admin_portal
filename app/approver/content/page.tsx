@@ -8,13 +8,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
 import { ApproverPostReviewQueue } from "@/components/approver-post-review-queue"
 import { ReviewFeedPanel, type ReviewFeedAction, type ReviewFeedPost } from "@/components/review-feed-panel"
 import { useApproverPosts } from "@/hooks/use-approver-posts"
 import { useApproverAuth } from "@/components/approver-auth-provider"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { apiClient } from "@/lib/api-client"
 import { toast } from "@/hooks/use-toast"
-import { Film, Ban, EyeOff, Eye, CheckCircle } from "lucide-react"
+import { Film, Ban, EyeOff, Eye, CheckCircle, Search } from "lucide-react"
 
 type ContentTab = "suspended" | "pending" | "reviewed" | "all"
 
@@ -39,6 +41,8 @@ export default function ApproverContentPage() {
   // Default to hiding shadow-banned content -- only show it when someone
   // deliberately switches this to "Shadow Banned Only" (or "Any").
   const [feedShadowBan, setFeedShadowBan] = useState<"all" | "only" | "exclude">("exclude")
+  const [feedSearchInput, setFeedSearchInput] = useState("")
+  const feedSearch = useDebouncedValue(feedSearchInput, 400)
 
   useEffect(() => {
     if (tabParam === "pending" || tabParam === "reviewed" || tabParam === "suspended" || tabParam === "all") {
@@ -48,7 +52,7 @@ export default function ApproverContentPage() {
 
   useEffect(() => {
     setFeedPage(1)
-  }, [feedStatus, feedShadowBan])
+  }, [feedStatus, feedShadowBan, feedSearch])
 
   // "All Content" view backing the Review Feed -- every status, admin-style,
   // unlike the other tabs which are each pinned to one status.
@@ -58,6 +62,7 @@ export default function ApproverContentPage() {
     limit: 20,
     status: feedStatus,
     shadowBanned: feedShadowBan === "only" ? true : feedShadowBan === "exclude" ? false : undefined,
+    search: feedSearch,
     enabled: reviewFeedOpen,
     // The feed scrolls continuously -- each load-more page should add on to
     // what's already showing, not replace it out from under the viewer.
@@ -233,6 +238,15 @@ export default function ApproverContentPage() {
           actions={reviewFeedActions}
           filters={
             <div className="flex flex-wrap gap-2">
+              <div className="relative w-full sm:w-[220px]">
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-8 pl-7 text-xs"
+                  placeholder="Search by ID, title, username…"
+                  value={feedSearchInput}
+                  onChange={(e) => setFeedSearchInput(e.target.value)}
+                />
+              </div>
               <Select value={feedStatus} onValueChange={setFeedStatus}>
                 <SelectTrigger className="h-8 w-[140px] text-xs">
                   <SelectValue placeholder="Status" />

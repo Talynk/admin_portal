@@ -1692,12 +1692,15 @@ class ApiClient {
     limit?: number
     status?: string
     shadowBanned?: boolean
+    search?: string
   }) {
     const queryParams = new URLSearchParams()
     if (params?.page) queryParams.append('page', params.page.toString())
     if (params?.limit) queryParams.append('limit', params.limit.toString())
     if (params?.status && params.status !== 'all') queryParams.append('status', params.status)
     if (params?.shadowBanned !== undefined) queryParams.append('shadowBanned', params.shadowBanned.toString())
+    const searchNorm = typeof params?.search === 'string' ? params.search.trim().replace(/\s+/g, ' ') : ''
+    if (searchNorm.length > 0) queryParams.append('q', searchNorm)
 
     const queryString = queryParams.toString()
     return this.request(`/approver/posts/all${queryString ? `?${queryString}` : ''}`)

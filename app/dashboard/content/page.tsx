@@ -1708,6 +1708,15 @@ export default function ContentPage() {
           actions={reviewFeedActions}
           filters={
             <div className="flex flex-wrap gap-2">
+              <div className="relative w-full sm:w-[220px]">
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-8 pl-7 text-xs"
+                  placeholder="Search by ID, title, username…"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger className="h-8 w-[140px] text-xs">
                   <SelectValue placeholder="Status" />

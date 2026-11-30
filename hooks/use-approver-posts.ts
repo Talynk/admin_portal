@@ -91,7 +91,13 @@ export function useApproverPosts(options: {
       setError(null)
       let response
 
-      if (q) {
+      if (q && variant === 'all') {
+        // getApproverAllPosts (not the separate /posts/search endpoint,
+        // which takes a required `type` this call never sends and 400s)
+        // also understands `status`/`shadowBanned`, so search composes with
+        // the rest of the All Content / Review Feed filters correctly.
+        response = await apiClient.getApproverAllPosts({ page, limit, status, shadowBanned, search: q })
+      } else if (q) {
         response = await apiClient.searchApproverPosts({
           q,
           page,
