@@ -34,6 +34,7 @@ import {
   Scale,
   Music,
   Fingerprint,
+  Smartphone,
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -48,6 +49,7 @@ const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "User Management", href: "/dashboard/users", icon: Users },
   { name: "Anonymous Users", href: "/dashboard/users/anonymous", icon: Fingerprint },
+  { name: "App Versions", href: "/dashboard/app-versions", icon: Smartphone },
   { name: "Content Management", href: "/dashboard/content", icon: Video },
   { name: "Appeals", href: "/dashboard/appeals", icon: Scale },
   { name: "Challenges", href: "/dashboard/challenges", icon: Trophy },

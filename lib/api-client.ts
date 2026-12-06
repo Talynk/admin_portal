@@ -399,6 +399,15 @@ class ApiClient {
     return this.request(`/admin/devices${queryString ? `?${queryString}` : ''}`)
   }
 
+  async getAppVersionStats(params?: { activeSinceDays?: number }) {
+    const queryParams = new URLSearchParams()
+    if (typeof params?.activeSinceDays === 'number' && params.activeSinceDays > 0) {
+      queryParams.append('activeSinceDays', String(params.activeSinceDays))
+    }
+    const queryString = queryParams.toString()
+    return this.request(`/admin/stats/app-versions${queryString ? `?${queryString}` : ''}`)
+  }
+
   async createUser(userData: {
     username: string
     email: string
