@@ -2203,6 +2203,29 @@ class ApiClient {
     })
   }
 
+  async getWeeklyPerformerSettings() {
+    return this.request('/admin/weekly-performer/settings')
+  }
+
+  async updateWeeklyPerformerSettings(payload: { awardLabel: string }) {
+    return this.request('/admin/weekly-performer/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async getWeeklyPerformerLeaderboard() {
+    return this.request('/admin/weekly-performer/leaderboard')
+  }
+
+  async getWeeklyPerformerHistory(params?: { cursor?: string; limit?: number }) {
+    const queryParams = new URLSearchParams()
+    if (params?.cursor) queryParams.append('cursor', params.cursor)
+    if (typeof params?.limit === 'number') queryParams.append('limit', String(params.limit))
+    const queryString = queryParams.toString()
+    return this.request(`/admin/weekly-performer/history${queryString ? `?${queryString}` : ''}`)
+  }
+
   // Countries
   async getCountries() {
     return this.request('/countries')

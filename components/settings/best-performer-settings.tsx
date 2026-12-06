@@ -7,166 +7,78 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Check, Loader2, Play, Search, Star, X } from 'lucide-react'
-import { useBestPerformer } from '@/hooks/use-best-performer'
-import { apiClient } from '@/lib/api-client'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { DataTableShell } from '@/components/data-table-shell'
+import { Loader2, Save, Trophy } from 'lucide-react'
+import {
+  useWeeklyPerformerSettings,
+  useWeeklyPerformerLeaderboard,
+  useWeeklyPerformerHistory,
+} from '@/hooks/use-weekly-performer'
 import { toast } from '@/hooks/use-toast'
-import { PostMediaThumbnail } from '@/components/media/post-media-thumbnail'
-import { PostMediaDialog } from '@/components/media/post-media-dialog'
-import type { LegacyMediaFields, PostPlaybackFields } from '@/lib/types/media'
 
-interface SearchPost extends PostPlaybackFields, LegacyMediaFields {
-  id: string
-  title?: string | null
-  status?: string
-  user?: { username?: string }
+function initials(name: string | null, username: string) {
+  const source = (name || username || '').trim()
+  if (!source) return '?'
+  return source.slice(0, 2).toUpperCase()
+}
+
+function formatWeekRange(weekStart: string, weekEnd: string) {
+  const start = new Date(weekStart)
+  const end = new Date(weekEnd)
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return `${fmt(start)} – ${fmt(end)}`
 }
 
 export function BestPerformerSettings() {
-  const { settings, loading, saving, error, save, refetch } = useBestPerformer()
-  const [label, setLabel] = useState('Best Performer')
-  const [expiresAt, setExpiresAt] = useState('')
-  const [query, setQuery] = useState('')
-  const [searching, setSearching] = useState(false)
-  const [results, setResults] = useState<SearchPost[]>([])
-  const [currentPost, setCurrentPost] = useState<SearchPost | null>(null)
-  const [loadingCurrent, setLoadingCurrent] = useState(false)
-  const [selectedPost, setSelectedPost] = useState<SearchPost | null>(null)
-  const [previewPost, setPreviewPost] = useState<SearchPost | null>(null)
-  const [previewOpen, setPreviewOpen] = useState(false)
-
-  const openPreview = (post: SearchPost | null) => {
-    if (!post) return
-    setPreviewPost(post)
-    setPreviewOpen(true)
-  }
+  const { awardLabel, loading, saving, error, refetch, save } = useWeeklyPerformerSettings()
+  const [labelInput, setLabelInput] = useState('')
 
   useEffect(() => {
-    setLabel(settings.label || 'Best Performer')
-    if (settings.expires_at) {
-      const d = new Date(settings.expires_at)
-      if (!Number.isNaN(d.getTime())) {
-        // datetime-local expects local YYYY-MM-DDTHH:mm
-        const pad = (n: number) => String(n).padStart(2, '0')
-        setExpiresAt(
-          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-        )
-      } else {
-        setExpiresAt('')
-      }
-    } else {
-      setExpiresAt('')
-    }
-  }, [settings])
+    setLabelInput(awardLabel)
+  }, [awardLabel])
 
-  useEffect(() => {
-    if (!settings.post_id) {
-      setCurrentPost(null)
-      return
-    }
-    let cancelled = false
-    setLoadingCurrent(true)
-    void (async () => {
-      try {
-        const res = await apiClient.getPostById(settings.post_id!)
-        if (cancelled) return
-        if (res.success && res.data) {
-          const data = res.data as Record<string, unknown>
-          const post = (data.post ?? data) as SearchPost
-          if (post?.id) {
-            setCurrentPost(post)
-            return
-          }
-        }
-        setCurrentPost({ id: settings.post_id! })
-      } catch {
-        if (!cancelled) setCurrentPost({ id: settings.post_id! })
-      } finally {
-        if (!cancelled) setLoadingCurrent(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [settings.post_id])
+  const {
+    data: leaderboard,
+    loading: leaderboardLoading,
+    error: leaderboardError,
+  } = useWeeklyPerformerLeaderboard()
 
-  const runSearch = async () => {
-    const q = query.trim()
-    if (!q) {
-      setResults([])
-      return
-    }
-    setSearching(true)
-    try {
-      const res = await apiClient.getPosts({ search: q, status: 'active', limit: 12, sort: 'newest' })
-      if (res.success && res.data) {
-        const raw = res.data as Record<string, unknown>
-        const posts = (raw.posts ?? raw.data ?? []) as SearchPost[]
-        setResults(Array.isArray(posts) ? posts : [])
-      } else {
-        setResults([])
-        toast({
-          title: 'Search failed',
-          description: res.error || res.message || 'Could not search posts',
-          variant: 'destructive',
-        })
-      }
-    } finally {
-      setSearching(false)
-    }
-  }
+  const {
+    items: historyItems,
+    hasMore: historyHasMore,
+    loading: historyLoading,
+    loadingMore: historyLoadingMore,
+    error: historyError,
+    loadMore: loadMoreHistory,
+  } = useWeeklyPerformerHistory()
 
-  const toIsoExpiry = (): string | null => {
-    if (!expiresAt.trim()) return null
-    const d = new Date(expiresAt)
-    if (Number.isNaN(d.getTime())) return null
-    return d.toISOString()
-  }
+  const isDirty = labelInput.trim() !== awardLabel
 
-  const handleSet = async (postId: string) => {
-    const iso = expiresAt.trim() ? toIsoExpiry() : null
-    if (expiresAt.trim() && !iso) {
+  const handleSave = async () => {
+    const trimmed = labelInput.trim()
+    if (!trimmed) {
       toast({
-        title: 'Invalid expiry',
-        description: 'expiresAt must be a valid datetime',
+        title: 'Award label required',
+        description: 'Enter a value like "$50" to display to users.',
         variant: 'destructive',
       })
       return
     }
-    const result = await save({
-      postId,
-      label: label.trim() || 'Best Performer',
-      expiresAt: iso,
-    })
+    const result = await save(trimmed)
     if (result.success) {
-      toast({ title: 'Best Performer set', description: result.message || 'Feed pin updated.' })
-      setSelectedPost(null)
+      toast({ title: 'Award label updated', description: `Now showing "${trimmed}" to users.` })
     } else {
-      toast({ title: 'Could not set Best Performer', description: result.error, variant: 'destructive' })
+      toast({ title: 'Could not save', description: result.error, variant: 'destructive' })
     }
-  }
-
-  const handleConfirmSelection = async () => {
-    if (!selectedPost) return
-    await handleSet(selectedPost.id)
-  }
-
-  const handleClear = async () => {
-    const result = await save({ postId: null })
-    if (result.success) {
-      toast({ title: 'Best Performer cleared', description: 'Pin removed from feeds.' })
-    } else {
-      toast({ title: 'Clear failed', description: result.error, variant: 'destructive' })
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-12 text-muted-foreground justify-center">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Loading Best Performer…
-      </div>
-    )
   }
 
   return (
@@ -185,196 +97,182 @@ export function BestPerformerSettings() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Star className="h-5 w-5" />
-            Current Best Performer
+            <Trophy className="h-5 w-5" />
+            Weekly award
           </CardTitle>
           <CardDescription>
-            Pinned first on public and personalized feeds. Does not replace the global app banner.
-            Post must be feed-ready (active, not frozen; videos HLS-complete).
+            Shown on the winner&apos;s banner and leaderboard — a display label only, no payment
+            is sent automatically. The weekly winner (most likes received Sunday–Saturday noon) is
+            selected and announced automatically.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {settings.post_id ? (
-            <div className="flex flex-col sm:flex-row gap-4 rounded-lg border p-4">
-              <div className="w-full sm:w-40 shrink-0">
-                {loadingCurrent ? (
-                  <div className="aspect-video flex items-center justify-center bg-muted rounded">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  </div>
-                ) : (
-                  <PostMediaThumbnail
-                    source={currentPost}
-                    title={currentPost?.title}
-                    className="rounded"
-                  />
-                )}
-              </div>
-              <div className="min-w-0 space-y-2 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge>{settings.label || 'Best Performer'}</Badge>
-                  {settings.expires_at ? (
-                    <span className="text-xs text-muted-foreground">
-                      Expires {new Date(settings.expires_at).toLocaleString()}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">No expiry</span>
-                  )}
-                </div>
-                <p className="font-medium truncate">{currentPost?.title || 'Pinned post'}</p>
-                <p className="text-xs text-muted-foreground font-mono truncate" title={settings.post_id}>
-                  {settings.post_id}
-                </p>
-                {currentPost?.user?.username ? (
-                  <p className="text-sm text-muted-foreground">@{currentPost.user.username}</p>
-                ) : null}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openPreview(currentPost)}
-                    disabled={loadingCurrent || !currentPost}
-                  >
-                    <Play className="h-4 w-4 mr-1" />
-                    Play video
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={() => void handleClear()} disabled={saving}>
-                    <X className="h-4 w-4 mr-1" />
-                    Clear Best Performer
-                  </Button>
-                </div>
-              </div>
+          {loading ? (
+            <div className="flex items-center gap-2 py-4 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading…
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No Best Performer is set.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="award-label">Award label</Label>
+                <Input
+                  id="award-label"
+                  value={labelInput}
+                  onChange={(e) => setLabelInput(e.target.value)}
+                  placeholder="$50"
+                />
+              </div>
+              <div className="flex items-end">
+                <Button onClick={() => void handleSave()} disabled={saving || !isDirty}>
+                  {saving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Save
+                </Button>
+              </div>
+            </div>
           )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="bp-label">Label</Label>
-              <Input
-                id="bp-label"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Best Performer"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="bp-expires">Expiry (optional)</Label>
-              <Input
-                id="bp-expires"
-                type="datetime-local"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-              />
-            </div>
-          </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Set from active posts</CardTitle>
-          <CardDescription>Search active posts, then pin one as Best Performer.</CardDescription>
+          <CardTitle>This week so far</CardTitle>
+          <CardDescription>
+            {leaderboard ? (
+              <>
+                {formatWeekRange(leaderboard.weekStart, leaderboard.weekEnd)} ·{' '}
+                {leaderboard.totalParticipants.toLocaleString()} participant
+                {leaderboard.totalParticipants !== 1 ? 's' : ''}
+              </>
+            ) : (
+              'Live top 10, refreshes automatically.'
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {leaderboardError ? (
+            <p className="text-sm text-destructive mb-2">{leaderboardError}</p>
+          ) : null}
+          <DataTableShell
+            minWidth="560px"
+            loading={leaderboardLoading}
+            empty={!leaderboardLoading && (leaderboard?.topTen.length ?? 0) === 0}
+            emptyMessage="No likes recorded yet this week."
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-14">Rank</TableHead>
+                  <TableHead>User</TableHead>
+                  <TableHead className="text-right">Likes this week</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(leaderboard?.topTen ?? []).map((entry) => (
+                  <TableRow key={entry.userId}>
+                    <TableCell className="font-medium">
+                      {entry.rank === 1 ? (
+                        <Badge className="gap-1">
+                          <Trophy className="h-3 w-3" />1
+                        </Badge>
+                      ) : (
+                        entry.rank
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-7 w-7">
+                          <AvatarImage src={entry.avatarUrl ?? undefined} alt={entry.username} />
+                          <AvatarFallback>{initials(entry.name, entry.username)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">
+                            {entry.name || entry.username}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            @{entry.username}
+                          </p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {entry.likesCount.toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </DataTableShell>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Past winners</CardTitle>
+          <CardDescription>History of previous weeks&apos; Best Performers.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title or post id…"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void runSearch()
-              }}
-            />
-            <Button onClick={() => void runSearch()} disabled={searching}>
-              {searching ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Search className="h-4 w-4 mr-2" />
-              )}
-              Search
-            </Button>
-          </div>
-
-          {results.length > 0 ? (
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {results.map((post) => {
-                const isSelected = selectedPost?.id === post.id
-                const isCurrent = settings.post_id === post.id
-                return (
-                  <button
-                    type="button"
-                    key={post.id}
-                    onClick={() => setSelectedPost(isSelected ? null : post)}
-                    className={`flex w-full items-center gap-3 rounded-md border p-2 text-left transition-colors hover:bg-muted/40 ${
-                      isSelected ? 'border-primary ring-1 ring-primary bg-muted/40' : ''
-                    }`}
-                  >
-                    <div className="w-20 shrink-0">
-                      <PostMediaThumbnail source={post} title={post.title} compact className="rounded" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate">{post.title || 'Untitled'}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {post.user?.username ? `@${post.user.username} · ` : ''}
-                        {post.id}
-                      </p>
-                    </div>
-                    {isCurrent ? (
-                      <Badge variant="secondary" className="shrink-0">
-                        Current
-                      </Badge>
-                    ) : null}
-                    {isSelected ? (
-                      <span className="shrink-0 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                        <Check className="h-3.5 w-3.5" />
-                      </span>
-                    ) : null}
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Run a search to find feed-ready posts.</p>
-          )}
-
-          {selectedPost ? (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-muted-foreground">Selected post</p>
-                <p className="text-sm font-medium truncate">{selectedPost.title || 'Untitled'}</p>
-              </div>
-              <div className="flex gap-2 shrink-0">
-                <Button variant="outline" size="sm" onClick={() => openPreview(selectedPost)}>
-                  <Play className="h-4 w-4 mr-1" />
-                  Play video
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setSelectedPost(null)} disabled={saving}>
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={saving || settings.post_id === selectedPost.id}
-                  onClick={() => void handleConfirmSelection()}
-                >
-                  {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-                  Confirm Best Performer
-                </Button>
-              </div>
+          {historyError ? <p className="text-sm text-destructive">{historyError}</p> : null}
+          <DataTableShell
+            minWidth="640px"
+            loading={historyLoading}
+            empty={!historyLoading && historyItems.length === 0}
+            emptyMessage="No weeks have completed yet."
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Week</TableHead>
+                  <TableHead>Winner</TableHead>
+                  <TableHead className="text-right">Likes</TableHead>
+                  <TableHead className="text-right">Award</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {historyItems.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {formatWeekRange(item.weekStart, item.weekEnd)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-7 w-7">
+                          <AvatarImage src={item.avatarUrl ?? undefined} alt={item.username} />
+                          <AvatarFallback>{initials(item.name, item.username)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">
+                            {item.name || item.username}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            @{item.username}
+                          </p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">{item.likesCount.toLocaleString()}</TableCell>
+                    <TableCell className="text-right">
+                      <Badge variant="secondary">{item.awardLabel}</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </DataTableShell>
+          {historyHasMore ? (
+            <div className="flex justify-center">
+              <Button variant="outline" size="sm" onClick={loadMoreHistory} disabled={historyLoadingMore}>
+                {historyLoadingMore ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                Load more
+              </Button>
             </div>
           ) : null}
         </CardContent>
       </Card>
-
-      <PostMediaDialog
-        source={previewPost}
-        open={previewOpen}
-        onOpenChange={(open) => {
-          setPreviewOpen(open)
-          if (!open) setPreviewPost(null)
-        }}
-        title={previewPost?.title || 'Best Performer preview'}
-      />
     </div>
   )
 }
