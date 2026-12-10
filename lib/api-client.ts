@@ -116,7 +116,16 @@ class ApiClient {
         // Handle 401 Unauthorized - token expired or invalid. Never bounce the
         // pre-session pages, or a failed login would reload itself.
         if (response.status === 401 && !skipAuth) {
-          this.logout()
+          // Must match the role whose token actually failed, or the other
+          // role's stale token/user cache is left in place and the next page
+          // load re-enters the dashboard with a dead token, 401s again, and
+          // loops (the aborted sibling requests from that reload also surface
+          // as misleading "Failed to fetch" errors alongside this one).
+          if (endpoint.startsWith('/approver/')) {
+            this.approverLogout()
+          } else {
+            this.logout()
+          }
           if (typeof window !== 'undefined') {
             window.location.href = '/'
           }
