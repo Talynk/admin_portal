@@ -1000,6 +1000,13 @@ class ApiClient {
     })
   }
 
+  async bulkRetireInstrumentals(target: { ids: string[] } | { all: true }) {
+    return this.request(`/admin/instrumentals/bulk-retire`, {
+      method: 'POST',
+      body: JSON.stringify(target),
+    })
+  }
+
   // Category tree (public endpoint, used here to pick a genre for an instrumental)
   async getCategories() {
     return this.request('/categories')

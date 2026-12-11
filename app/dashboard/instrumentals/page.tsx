@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -149,6 +150,11 @@ export default function InstrumentalsPage() {
   const [retireTarget, setRetireTarget] = useState<InstrumentalItem | null>(null);
   const [retiring, setRetiring] = useState(false);
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkRetireOpen, setBulkRetireOpen] = useState(false);
+  const [pauseAllOpen, setPauseAllOpen] = useState(false);
+  const [bulkRetiring, setBulkRetiring] = useState(false);
+
   // Create form (shared across the whole batch; each file keeps its own title)
   const [artistCredit, setArtistCredit] = useState("");
   const [genre, setGenre] = useState("");
@@ -214,6 +220,12 @@ export default function InstrumentalsPage() {
   useEffect(() => {
     setPage(1);
   }, [statusFilter, search, licenseFilter, categoryFilter]);
+
+  // A selection only makes sense within the currently-loaded page/filter —
+  // drop it whenever the underlying list changes under it.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [items]);
 
   // Debounce the search box so we don't fire a request on every keystroke.
   useEffect(() => {
@@ -385,6 +397,66 @@ export default function InstrumentalsPage() {
     }
   };
 
+  const activeItems = items.filter((i) => i.status === "active");
+  const allActiveOnPageSelected =
+    activeItems.length > 0 && activeItems.every((i) => selectedIds.has(i.id));
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllOnPage = () => {
+    setSelectedIds((prev) => {
+      if (allActiveOnPageSelected) return new Set();
+      return new Set(activeItems.map((i) => i.id));
+    });
+  };
+
+  const confirmBulkRetire = async () => {
+    if (selectedIds.size === 0) return;
+    setBulkRetiring(true);
+    try {
+      const res = await apiClient.bulkRetireInstrumentals({ ids: Array.from(selectedIds) });
+      if (!res.success) {
+        toast({ title: "Error", description: (res as any).error || "Failed to retire tracks", variant: "destructive" });
+      } else {
+        const retired = (res.data as any)?.retired ?? selectedIds.size;
+        toast({ title: "Tracks retired", description: `${retired} track${retired === 1 ? "" : "s"} are no longer in the recording picker.` });
+        setSelectedIds(new Set());
+        fetchInstrumentals();
+      }
+    } finally {
+      setBulkRetiring(false);
+      setBulkRetireOpen(false);
+    }
+  };
+
+  const confirmPauseAll = async () => {
+    setBulkRetiring(true);
+    try {
+      const res = await apiClient.bulkRetireInstrumentals({ all: true });
+      if (!res.success) {
+        toast({ title: "Error", description: (res as any).error || "Failed to pause the feature", variant: "destructive" });
+      } else {
+        const retired = (res.data as any)?.retired ?? 0;
+        toast({
+          title: "Instrumentals paused",
+          description: `${retired} active track${retired === 1 ? "" : "s"} retired. New recordings fall back to vocal-only until tracks are reactivated.`,
+        });
+        setSelectedIds(new Set());
+        fetchInstrumentals();
+      }
+    } finally {
+      setBulkRetiring(false);
+      setPauseAllOpen(false);
+    }
+  };
+
   const busy = uploadState === "uploading";
   const hasFailedFiles = selectedFiles.some((f) => f.status === "error");
 
@@ -400,11 +472,32 @@ export default function InstrumentalsPage() {
                 Backing tracks users can record over. Only upload tracks you have the rights to distribute.
               </p>
             </div>
-            <Button onClick={startCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add track
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="destructive" onClick={() => setPauseAllOpen(true)}>
+                <Pause className="mr-2 h-4 w-4" />
+                Pause all
+              </Button>
+              <Button onClick={startCreate}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add track
+              </Button>
+            </div>
           </div>
+
+          {selectedIds.size > 0 && (
+            <div className="flex items-center justify-between rounded-md border bg-muted/50 px-4 py-2">
+              <span className="text-sm">{selectedIds.size} selected</span>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
+                  Clear
+                </Button>
+                <Button variant="destructive" size="sm" onClick={() => setBulkRetireOpen(true)}>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Retire selected
+                </Button>
+              </div>
+            </div>
+          )}
 
           <Card>
             <CardHeader>
@@ -465,6 +558,14 @@ export default function InstrumentalsPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10">
+                        <Checkbox
+                          checked={allActiveOnPageSelected}
+                          onCheckedChange={toggleSelectAllOnPage}
+                          disabled={activeItems.length === 0}
+                          aria-label="Select all active tracks on this page"
+                        />
+                      </TableHead>
                       <TableHead>Title</TableHead>
                       <TableHead>Artist</TableHead>
                       <TableHead>Category</TableHead>
@@ -478,6 +579,14 @@ export default function InstrumentalsPage() {
                   <TableBody>
                     {items.map((item) => (
                       <TableRow key={item.id}>
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedIds.has(item.id)}
+                            onCheckedChange={() => toggleSelected(item.id)}
+                            disabled={item.status !== "active"}
+                            aria-label={`Select ${item.title}`}
+                          />
+                        </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <Music className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -719,6 +828,46 @@ export default function InstrumentalsPage() {
               <AlertDialogCancel disabled={retiring}>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={confirmRetire} disabled={retiring}>
                 {retiring ? <Loader2 className="h-4 w-4 animate-spin" /> : "Retire"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Bulk retire selected */}
+        <AlertDialog open={bulkRetireOpen} onOpenChange={(open) => !bulkRetiring && setBulkRetireOpen(open)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Retire {selectedIds.size} track{selectedIds.size === 1 ? "" : "s"}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                These tracks will no longer appear in the recording picker for new posts.
+                Posts already made with them are unaffected.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={bulkRetiring}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmBulkRetire} disabled={bulkRetiring}>
+                {bulkRetiring ? <Loader2 className="h-4 w-4 animate-spin" /> : "Retire selected"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Pause the whole feature */}
+        <AlertDialog open={pauseAllOpen} onOpenChange={(open) => !bulkRetiring && setPauseAllOpen(open)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Pause the instrumental feature?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Retires every currently active track across the whole library, not just this
+                page. The recording picker will show no tracks until some are reactivated.
+                Anyone mid-upload with a track already picked publishes vocal-only instead of
+                failing. Posts already published are unaffected.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={bulkRetiring}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmPauseAll} disabled={bulkRetiring}>
+                {bulkRetiring ? <Loader2 className="h-4 w-4 animate-spin" /> : "Pause all"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
