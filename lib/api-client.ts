@@ -2223,7 +2223,7 @@ class ApiClient {
     return this.request('/admin/weekly-performer/settings')
   }
 
-  async updateWeeklyPerformerSettings(payload: { awardLabel: string }) {
+  async updateWeeklyPerformerSettings(payload: { awardLabel?: string; enabled?: boolean }) {
     return this.request('/admin/weekly-performer/settings', {
       method: 'PUT',
       body: JSON.stringify(payload),

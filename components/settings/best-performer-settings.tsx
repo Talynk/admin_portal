@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Switch } from '@/components/ui/switch'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   Table,
@@ -39,7 +40,8 @@ function formatWeekRange(weekStart: string, weekEnd: string) {
 }
 
 export function BestPerformerSettings() {
-  const { awardLabel, loading, saving, error, refetch, save } = useWeeklyPerformerSettings()
+  const { awardLabel, enabled, loading, saving, togglingEnabled, error, refetch, save, setFeatureEnabled } =
+    useWeeklyPerformerSettings()
   const [labelInput, setLabelInput] = useState('')
 
   useEffect(() => {
@@ -81,6 +83,20 @@ export function BestPerformerSettings() {
     }
   }
 
+  const handleToggleEnabled = async (next: boolean) => {
+    const result = await setFeatureEnabled(next)
+    if (result.success) {
+      toast({
+        title: next ? 'Best Performer enabled' : 'Best Performer disabled',
+        description: next
+          ? 'Users will now see the weekly leaderboard icon and winner banner.'
+          : 'The weekly leaderboard icon and winner banner are hidden from users.',
+      })
+    } else {
+      toast({ title: 'Could not update', description: result.error, variant: 'destructive' })
+    }
+  }
+
   return (
     <div className="space-y-6">
       {error ? (
@@ -107,6 +123,21 @@ export function BestPerformerSettings() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="flex items-center justify-between rounded-lg border p-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="best-performer-enabled">Show to users</Label>
+              <p className="text-sm text-muted-foreground">
+                Off by default. Turn on to surface the leaderboard icon and winner banner in the
+                mobile app.
+              </p>
+            </div>
+            <Switch
+              id="best-performer-enabled"
+              checked={enabled}
+              disabled={loading || togglingEnabled}
+              onCheckedChange={(checked) => void handleToggleEnabled(checked)}
+            />
+          </div>
           {loading ? (
             <div className="flex items-center gap-2 py-4 text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />

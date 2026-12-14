@@ -15,8 +15,10 @@ function isLeaderboardResponse(value: unknown): value is WeeklyPerformerLeaderbo
 
 export function useWeeklyPerformerSettings() {
   const [awardLabel, setAwardLabel] = useState('')
+  const [enabled, setEnabled] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [togglingEnabled, setTogglingEnabled] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refetch = useCallback(async () => {
@@ -25,8 +27,9 @@ export function useWeeklyPerformerSettings() {
     try {
       const res = await apiClient.getWeeklyPerformerSettings()
       if (res.success && res.data) {
-        const data = res.data as { awardLabel?: string }
+        const data = res.data as { awardLabel?: string; enabled?: boolean }
         setAwardLabel(data.awardLabel || '')
+        setEnabled(!!data.enabled)
       } else {
         setError((res as { error?: string }).error || res.message || 'Failed to load settings')
       }
@@ -65,7 +68,35 @@ export function useWeeklyPerformerSettings() {
     }
   }, [])
 
-  return { awardLabel, loading, saving, error, refetch, save }
+  const setFeatureEnabled = useCallback(async (next: boolean) => {
+    setTogglingEnabled(true)
+    setError(null)
+    const previous = enabled
+    setEnabled(next)
+    try {
+      const res = await apiClient.updateWeeklyPerformerSettings({ enabled: next })
+      if (res.success) {
+        const data = res.data as { enabled?: boolean } | undefined
+        setEnabled(data?.enabled ?? next)
+        return { success: true as const }
+      }
+      setEnabled(previous)
+      return {
+        success: false as const,
+        error: (res as { error?: string }).error || res.message || 'Failed to update',
+      }
+    } catch (err) {
+      setEnabled(previous)
+      return {
+        success: false as const,
+        error: err instanceof Error ? err.message : 'Failed to update',
+      }
+    } finally {
+      setTogglingEnabled(false)
+    }
+  }, [enabled])
+
+  return { awardLabel, enabled, loading, saving, togglingEnabled, error, refetch, save, setFeatureEnabled }
 }
 
 export function useWeeklyPerformerLeaderboard() {
