@@ -1007,6 +1007,13 @@ class ApiClient {
     })
   }
 
+  async bulkReactivateInstrumentals(target: { ids: string[] } | { all: true }) {
+    return this.request(`/admin/instrumentals/bulk-reactivate`, {
+      method: 'POST',
+      body: JSON.stringify(target),
+    })
+  }
+
   // Category tree (public endpoint, used here to pick a genre for an instrumental)
   async getCategories() {
     return this.request('/categories')

@@ -62,6 +62,7 @@ import {
   X,
   Play,
   Pause,
+  RotateCcw,
 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "@/hooks/use-toast";
@@ -154,6 +155,9 @@ export default function InstrumentalsPage() {
   const [bulkRetireOpen, setBulkRetireOpen] = useState(false);
   const [pauseAllOpen, setPauseAllOpen] = useState(false);
   const [bulkRetiring, setBulkRetiring] = useState(false);
+  const [reactivateAllOpen, setReactivateAllOpen] = useState(false);
+  const [bulkReactivating, setBulkReactivating] = useState(false);
+  const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
   // Create form (shared across the whole batch; each file keeps its own title)
   const [artistCredit, setArtistCredit] = useState("");
@@ -457,6 +461,41 @@ export default function InstrumentalsPage() {
     }
   };
 
+  const confirmReactivateAll = async () => {
+    setBulkReactivating(true);
+    try {
+      const res = await apiClient.bulkReactivateInstrumentals({ all: true });
+      if (!res.success) {
+        toast({ title: "Error", description: (res as any).error || "Failed to reactivate tracks", variant: "destructive" });
+      } else {
+        const reactivated = (res.data as any)?.reactivated ?? 0;
+        toast({
+          title: "Instrumentals reactivated",
+          description: `${reactivated} track${reactivated === 1 ? "" : "s"} are back in the recording picker.`,
+        });
+        fetchInstrumentals();
+      }
+    } finally {
+      setBulkReactivating(false);
+      setReactivateAllOpen(false);
+    }
+  };
+
+  const reactivateOne = async (item: InstrumentalItem) => {
+    setReactivatingId(item.id);
+    try {
+      const res = await apiClient.bulkReactivateInstrumentals({ ids: [item.id] });
+      if (!res.success) {
+        toast({ title: "Error", description: (res as any).error || "Failed to reactivate track", variant: "destructive" });
+      } else {
+        toast({ title: "Track reactivated", description: `"${item.title}" is back in the recording picker.` });
+        fetchInstrumentals();
+      }
+    } finally {
+      setReactivatingId(null);
+    }
+  };
+
   const busy = uploadState === "uploading";
   const hasFailedFiles = selectedFiles.some((f) => f.status === "error");
 
@@ -473,6 +512,10 @@ export default function InstrumentalsPage() {
               </p>
             </div>
             <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setReactivateAllOpen(true)}>
+                <RotateCcw className="mr-2 h-4 w-4" />
+                Reactivate all
+              </Button>
               <Button variant="destructive" onClick={() => setPauseAllOpen(true)}>
                 <Pause className="mr-2 h-4 w-4" />
                 Pause all
@@ -631,6 +674,21 @@ export default function InstrumentalsPage() {
                               title="Retire track"
                             >
                               <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          )}
+                          {item.status === "retired" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => reactivateOne(item)}
+                              disabled={reactivatingId === item.id}
+                              title="Reactivate track"
+                            >
+                              {reactivatingId === item.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-4 w-4" />
+                              )}
                             </Button>
                           )}
                         </TableCell>
@@ -868,6 +926,25 @@ export default function InstrumentalsPage() {
               <AlertDialogCancel disabled={bulkRetiring}>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={confirmPauseAll} disabled={bulkRetiring}>
                 {bulkRetiring ? <Loader2 className="h-4 w-4 animate-spin" /> : "Pause all"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Reactivate every retired track */}
+        <AlertDialog open={reactivateAllOpen} onOpenChange={(open) => !bulkReactivating && setReactivateAllOpen(open)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Reactivate all retired tracks?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Brings every currently retired track across the whole library back into the
+                recording picker at once, not just this page.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={bulkReactivating}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmReactivateAll} disabled={bulkReactivating}>
+                {bulkReactivating ? <Loader2 className="h-4 w-4 animate-spin" /> : "Reactivate all"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
