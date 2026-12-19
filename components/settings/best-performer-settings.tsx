@@ -18,11 +18,12 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableShell } from '@/components/data-table-shell'
-import { Loader2, Save, Trophy } from 'lucide-react'
+import { Loader2, Save, Trophy, Undo2, XCircle } from 'lucide-react'
 import {
   useWeeklyPerformerSettings,
   useWeeklyPerformerLeaderboard,
   useWeeklyPerformerHistory,
+  useWeeklyPerformerPosts,
 } from '@/hooks/use-weekly-performer'
 import { toast } from '@/hooks/use-toast'
 
@@ -63,7 +64,33 @@ export function BestPerformerSettings() {
     loadMore: loadMoreHistory,
   } = useWeeklyPerformerHistory()
 
+  const {
+    posts,
+    total: postsTotal,
+    hasMore: postsHasMore,
+    loading: postsLoading,
+    loadingMore: postsLoadingMore,
+    error: postsError,
+    loadMore: loadMorePosts,
+    toggleExclusion,
+    togglingPostId,
+  } = useWeeklyPerformerPosts()
+
   const isDirty = labelInput.trim() !== awardLabel
+
+  const handleToggleExclusion = async (post: (typeof posts)[number]) => {
+    const result = await toggleExclusion(post)
+    if (result.success) {
+      toast({
+        title: post.excluded ? 'Post restored' : 'Post removed from rankings',
+        description: post.excluded
+          ? 'This post is counted toward Best Performer again.'
+          : 'This post stays live on the platform but no longer counts toward Best Performer.',
+      })
+    } else {
+      toast({ title: 'Could not update', description: result.error, variant: 'destructive' })
+    }
+  }
 
   const handleSave = async () => {
     const trimmed = labelInput.trim()
@@ -238,6 +265,97 @@ export function BestPerformerSettings() {
               </TableBody>
             </Table>
           </DataTableShell>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Posts this week</CardTitle>
+          <CardDescription>
+            Every post counted toward this week&apos;s rankings. Remove a post to drop it (and its
+            likes) out of the Best Performer calculation — it stays live on the platform otherwise.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {postsError ? <p className="text-sm text-destructive mb-2">{postsError}</p> : null}
+          <DataTableShell
+            minWidth="640px"
+            loading={postsLoading}
+            empty={!postsLoading && posts.length === 0}
+            emptyMessage="No posts uploaded yet this week."
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Post</TableHead>
+                  <TableHead>User</TableHead>
+                  <TableHead className="text-right">Likes</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {posts.map((post) => (
+                  <TableRow key={post.postId}>
+                    <TableCell className="max-w-[220px]">
+                      <p className="text-sm font-medium truncate">{post.title || 'Untitled'}</p>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-7 w-7">
+                          <AvatarImage src={post.avatarUrl ?? undefined} alt={post.username} />
+                          <AvatarFallback>{initials(post.name, post.username)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">
+                            {post.name || post.username}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            @{post.username}
+                          </p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {post.likesCount.toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      {post.excluded ? (
+                        <Badge variant="secondary">Removed from rankings</Badge>
+                      ) : (
+                        <Badge variant="outline">Counted</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant={post.excluded ? 'outline' : 'ghost'}
+                        size="sm"
+                        disabled={togglingPostId === post.postId}
+                        onClick={() => void handleToggleExclusion(post)}
+                      >
+                        {togglingPostId === post.postId ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : post.excluded ? (
+                          <Undo2 className="h-4 w-4 mr-2" />
+                        ) : (
+                          <XCircle className="h-4 w-4 mr-2" />
+                        )}
+                        {post.excluded ? 'Restore' : 'Remove'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </DataTableShell>
+          {postsHasMore ? (
+            <div className="flex justify-center mt-4">
+              <Button variant="outline" size="sm" onClick={loadMorePosts} disabled={postsLoadingMore}>
+                {postsLoadingMore ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+                Load more ({posts.length}/{postsTotal})
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

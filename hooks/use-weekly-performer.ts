@@ -3,10 +3,12 @@ import { apiClient } from '@/lib/api-client'
 import type {
   WeeklyPerformerHistoryItem,
   WeeklyPerformerLeaderboard,
+  WeeklyPerformerPost,
 } from '@/lib/types/weekly-performer'
 
 const LEADERBOARD_POLL_MS = 25000
 const HISTORY_PAGE_SIZE = 20
+const POSTS_PAGE_SIZE = 20
 
 function isLeaderboardResponse(value: unknown): value is WeeklyPerformerLeaderboard {
   if (!value || typeof value !== 'object') return false
@@ -175,4 +177,83 @@ export function useWeeklyPerformerHistory() {
   }, [cursor, hasMore, loadingMore, loadPage])
 
   return { items, hasMore, loading, loadingMore, error, loadMore }
+}
+
+export function useWeeklyPerformerPosts() {
+  const [posts, setPosts] = useState<WeeklyPerformerPost[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [togglingPostId, setTogglingPostId] = useState<string | null>(null)
+  const initialized = useRef(false)
+
+  const loadPage = useCallback(async (offset: number, isInitial: boolean) => {
+    if (isInitial) setLoading(true)
+    else setLoadingMore(true)
+    setError(null)
+    try {
+      const res = await apiClient.getWeeklyPerformerPosts({ limit: POSTS_PAGE_SIZE, offset })
+      if (res.success && res.data) {
+        const data = res.data as { posts?: WeeklyPerformerPost[]; total?: number }
+        setPosts((prev) => (isInitial ? data.posts || [] : [...prev, ...(data.posts || [])]))
+        setTotal(data.total ?? 0)
+      } else {
+        setError((res as { error?: string }).error || 'Failed to load posts')
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load posts')
+    } finally {
+      setLoading(false)
+      setLoadingMore(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (initialized.current) return
+    initialized.current = true
+    void loadPage(0, true)
+  }, [loadPage])
+
+  const hasMore = posts.length < total
+
+  const loadMore = useCallback(() => {
+    if (!hasMore || loadingMore) return
+    void loadPage(posts.length, false)
+  }, [hasMore, loadingMore, loadPage, posts.length])
+
+  const toggleExclusion = useCallback(async (post: WeeklyPerformerPost) => {
+    const nextExcluded = !post.excluded
+    setTogglingPostId(post.postId)
+    setPosts((prev) =>
+      prev.map((p) => (p.postId === post.postId ? { ...p, excluded: nextExcluded } : p))
+    )
+    try {
+      const res = nextExcluded
+        ? await apiClient.excludePostFromWeeklyPerformer(post.postId)
+        : await apiClient.restorePostToWeeklyPerformer(post.postId)
+      if (!res.success) {
+        setPosts((prev) =>
+          prev.map((p) => (p.postId === post.postId ? { ...p, excluded: post.excluded } : p))
+        )
+        return {
+          success: false as const,
+          error: (res as { error?: string }).error || res.message || 'Failed to update',
+        }
+      }
+      return { success: true as const }
+    } catch (err) {
+      setPosts((prev) =>
+        prev.map((p) => (p.postId === post.postId ? { ...p, excluded: post.excluded } : p))
+      )
+      return {
+        success: false as const,
+        error: err instanceof Error ? err.message : 'Failed to update',
+      }
+    } finally {
+      setTogglingPostId(null)
+    }
+  }, [])
+
+  return { posts, total, hasMore, loading, loadingMore, error, loadMore, toggleExclusion, togglingPostId }
 }

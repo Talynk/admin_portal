@@ -32,3 +32,24 @@ export interface WeeklyPerformerHistoryResponse {
   items: WeeklyPerformerHistoryItem[]
   nextCursor: string | null
 }
+
+export interface WeeklyPerformerPost {
+  postId: string
+  title: string | null
+  thumbnailUrl: string | null
+  videoUrl: string | null
+  likesCount: number
+  excluded: boolean
+  excludedAt: string | null
+  userId: string
+  username: string
+  name: string | null
+  avatarUrl: string | null
+}
+
+export interface WeeklyPerformerPostsResponse {
+  weekStart: string
+  weekEnd: string
+  posts: WeeklyPerformerPost[]
+  total: number
+}

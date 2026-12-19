@@ -2249,6 +2249,28 @@ class ApiClient {
     return this.request(`/admin/weekly-performer/history${queryString ? `?${queryString}` : ''}`)
   }
 
+  async getWeeklyPerformerPosts(params?: { limit?: number; offset?: number }) {
+    const queryParams = new URLSearchParams()
+    if (typeof params?.limit === 'number') queryParams.append('limit', String(params.limit))
+    if (typeof params?.offset === 'number') queryParams.append('offset', String(params.offset))
+    const queryString = queryParams.toString()
+    return this.request(`/admin/weekly-performer/posts${queryString ? `?${queryString}` : ''}`)
+  }
+
+  async excludePostFromWeeklyPerformer(postId: string) {
+    return this.request(`/admin/posts/${postId}/weekly-performer-exclusion`, {
+      method: 'PUT',
+      body: JSON.stringify({ excluded: true }),
+    })
+  }
+
+  async restorePostToWeeklyPerformer(postId: string) {
+    return this.request(`/admin/posts/${postId}/weekly-performer-exclusion`, {
+      method: 'PUT',
+      body: JSON.stringify({ excluded: false }),
+    })
+  }
+
   // Countries
   async getCountries() {
     return this.request('/countries')
