@@ -272,8 +272,9 @@ export function BestPerformerSettings() {
         <CardHeader>
           <CardTitle>Posts this week</CardTitle>
           <CardDescription>
-            Every post counted toward this week&apos;s rankings. Remove a post to drop it (and its
-            likes) out of the Best Performer calculation — it stays live on the platform otherwise.
+            Posts from this week with at least one like (i.e. in contention for the rankings),
+            plus any post you&apos;ve already removed. Remove a post to drop it out of the Best
+            Performer calculation — it stays live on the platform otherwise.
           </CardDescription>
         </CardHeader>
         <CardContent>
