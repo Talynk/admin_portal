@@ -1999,6 +1999,51 @@ class ApiClient {
     })
   }
 
+  async getWeeklyPerformerSettings() {
+    return this.request('/admin/weekly-performer/settings')
+  }
+
+  async updateWeeklyPerformerSettings(payload: { awardLabel?: string; enabled?: boolean }) {
+    return this.request('/admin/weekly-performer/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  }
+
+  async getWeeklyPerformerLeaderboard() {
+    return this.request('/admin/weekly-performer/leaderboard')
+  }
+
+  async getWeeklyPerformerHistory(params?: { cursor?: string; limit?: number }) {
+    const queryParams = new URLSearchParams()
+    if (params?.cursor) queryParams.append('cursor', params.cursor)
+    if (typeof params?.limit === 'number') queryParams.append('limit', String(params.limit))
+    const queryString = queryParams.toString()
+    return this.request(`/admin/weekly-performer/history${queryString ? `?${queryString}` : ''}`)
+  }
+
+  async getWeeklyPerformerPosts(params?: { limit?: number; offset?: number }) {
+    const queryParams = new URLSearchParams()
+    if (typeof params?.limit === 'number') queryParams.append('limit', String(params.limit))
+    if (typeof params?.offset === 'number') queryParams.append('offset', String(params.offset))
+    const queryString = queryParams.toString()
+    return this.request(`/admin/weekly-performer/posts${queryString ? `?${queryString}` : ''}`)
+  }
+
+  async excludePostFromWeeklyPerformer(postId: string) {
+    return this.request(`/admin/posts/${postId}/weekly-performer-exclusion`, {
+      method: 'PUT',
+      body: JSON.stringify({ excluded: true }),
+    })
+  }
+
+  async restorePostToWeeklyPerformer(postId: string) {
+    return this.request(`/admin/posts/${postId}/weekly-performer-exclusion`, {
+      method: 'PUT',
+      body: JSON.stringify({ excluded: false }),
+    })
+  }
+
   // Countries
   async getCountries() {
     return this.request('/countries')
