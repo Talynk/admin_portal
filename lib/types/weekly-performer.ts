@@ -57,6 +57,7 @@ export interface WeeklyPerformerPost {
   title: string | null
   thumbnailUrl: string | null
   videoUrl: string | null
+  hlsUrl: string | null
   likesCount: number
   excluded: boolean
   excludedAt: string | null
