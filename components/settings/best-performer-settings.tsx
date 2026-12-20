@@ -256,10 +256,10 @@ export function BestPerformerSettings() {
                         index + 1
                       )}
                     </TableCell>
-                    <TableCell className="max-w-[220px]">
+                    <TableCell className="max-w-[220px] overflow-hidden">
                       <button
                         type="button"
-                        className="group flex items-center gap-2 text-left"
+                        className="group flex min-w-0 items-center gap-2 text-left"
                         onClick={() =>
                           setPreviewPost({
                             title: post.title,
@@ -282,7 +282,7 @@ export function BestPerformerSettings() {
                             <Play className="h-4 w-4 fill-white text-white" />
                           </span>
                         </span>
-                        <span className="truncate text-sm font-medium underline-offset-2 group-hover:underline">
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-2 group-hover:underline">
                           {post.title || 'Untitled'}
                         </span>
                       </button>
