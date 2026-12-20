@@ -2241,6 +2241,10 @@ class ApiClient {
     return this.request('/admin/weekly-performer/leaderboard')
   }
 
+  async getWeeklyPerformerContentLeaderboard() {
+    return this.request('/admin/weekly-performer/content')
+  }
+
   async getWeeklyPerformerHistory(params?: { cursor?: string; limit?: number }) {
     const queryParams = new URLSearchParams()
     if (params?.cursor) queryParams.append('cursor', params.cursor)
@@ -2249,10 +2253,11 @@ class ApiClient {
     return this.request(`/admin/weekly-performer/history${queryString ? `?${queryString}` : ''}`)
   }
 
-  async getWeeklyPerformerPosts(params?: { limit?: number; offset?: number }) {
+  async getWeeklyPerformerPosts(params?: { limit?: number; offset?: number; q?: string }) {
     const queryParams = new URLSearchParams()
     if (typeof params?.limit === 'number') queryParams.append('limit', String(params.limit))
     if (typeof params?.offset === 'number') queryParams.append('offset', String(params.offset))
+    if (params?.q) queryParams.append('q', params.q)
     const queryString = queryParams.toString()
     return this.request(`/admin/weekly-performer/posts${queryString ? `?${queryString}` : ''}`)
   }

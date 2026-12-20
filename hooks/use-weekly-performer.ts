@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '@/lib/api-client'
 import type {
+  WeeklyPerformerContentLeaderboard,
   WeeklyPerformerHistoryItem,
   WeeklyPerformerLeaderboard,
   WeeklyPerformerPost,
@@ -9,10 +10,16 @@ import type {
 const LEADERBOARD_POLL_MS = 25000
 const HISTORY_PAGE_SIZE = 20
 const POSTS_PAGE_SIZE = 20
+const SEARCH_DEBOUNCE_MS = 350
 
 function isLeaderboardResponse(value: unknown): value is WeeklyPerformerLeaderboard {
   if (!value || typeof value !== 'object') return false
   return Array.isArray((value as Record<string, unknown>).topTen)
+}
+
+function isContentLeaderboardResponse(value: unknown): value is WeeklyPerformerContentLeaderboard {
+  if (!value || typeof value !== 'object') return false
+  return Array.isArray((value as Record<string, unknown>).topContent)
 }
 
 export function useWeeklyPerformerSettings() {
@@ -131,6 +138,42 @@ export function useWeeklyPerformerLeaderboard() {
   return { data, loading, error, refetch: fetchLeaderboard }
 }
 
+/**
+ * Posts (not users) ranked by likes -- the same post-based ranking the
+ * mobile app shows, so "this week so far" in the admin dashboard can never
+ * show a post that wasn't actually created this week (the old user-based
+ * leaderboard aggregated likes landing this week on posts of any age).
+ */
+export function useWeeklyPerformerContentLeaderboard() {
+  const [data, setData] = useState<WeeklyPerformerContentLeaderboard | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchLeaderboard = useCallback(async () => {
+    try {
+      const res = await apiClient.getWeeklyPerformerContentLeaderboard()
+      if (res.success && isContentLeaderboardResponse(res.data)) {
+        setData(res.data)
+        setError(null)
+      } else if (!res.success) {
+        setError((res as { error?: string }).error || 'Failed to load leaderboard')
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load leaderboard')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void fetchLeaderboard()
+    const interval = setInterval(() => void fetchLeaderboard(), LEADERBOARD_POLL_MS)
+    return () => clearInterval(interval)
+  }, [fetchLeaderboard])
+
+  return { data, loading, error, refetch: fetchLeaderboard }
+}
+
 export function useWeeklyPerformerHistory() {
   const [items, setItems] = useState<WeeklyPerformerHistoryItem[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -186,14 +229,17 @@ export function useWeeklyPerformerPosts() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [togglingPostId, setTogglingPostId] = useState<string | null>(null)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
   const initialized = useRef(false)
+  const searchRef = useRef('')
 
-  const loadPage = useCallback(async (offset: number, isInitial: boolean) => {
+  const loadPage = useCallback(async (offset: number, isInitial: boolean, q: string) => {
     if (isInitial) setLoading(true)
     else setLoadingMore(true)
     setError(null)
     try {
-      const res = await apiClient.getWeeklyPerformerPosts({ limit: POSTS_PAGE_SIZE, offset })
+      const res = await apiClient.getWeeklyPerformerPosts({ limit: POSTS_PAGE_SIZE, offset, q: q || undefined })
       if (res.success && res.data) {
         const data = res.data as { posts?: WeeklyPerformerPost[]; total?: number }
         setPosts((prev) => (isInitial ? data.posts || [] : [...prev, ...(data.posts || [])]))
@@ -212,15 +258,26 @@ export function useWeeklyPerformerPosts() {
   useEffect(() => {
     if (initialized.current) return
     initialized.current = true
-    void loadPage(0, true)
+    void loadPage(0, true, '')
   }, [loadPage])
+
+  // Debounce the search box, then reload from the top with the new term.
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      if (searchInput === searchRef.current) return
+      searchRef.current = searchInput
+      setSearch(searchInput)
+      void loadPage(0, true, searchInput)
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(handle)
+  }, [searchInput, loadPage])
 
   const hasMore = posts.length < total
 
   const loadMore = useCallback(() => {
     if (!hasMore || loadingMore) return
-    void loadPage(posts.length, false)
-  }, [hasMore, loadingMore, loadPage, posts.length])
+    void loadPage(posts.length, false, search)
+  }, [hasMore, loadingMore, loadPage, posts.length, search])
 
   const toggleExclusion = useCallback(async (post: WeeklyPerformerPost) => {
     const nextExcluded = !post.excluded
@@ -255,5 +312,17 @@ export function useWeeklyPerformerPosts() {
     }
   }, [])
 
-  return { posts, total, hasMore, loading, loadingMore, error, loadMore, toggleExclusion, togglingPostId }
+  return {
+    posts,
+    total,
+    hasMore,
+    loading,
+    loadingMore,
+    error,
+    loadMore,
+    toggleExclusion,
+    togglingPostId,
+    searchInput,
+    setSearchInput,
+  }
 }
