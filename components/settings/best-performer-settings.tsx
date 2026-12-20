@@ -10,6 +10,12 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Table,
   TableBody,
   TableCell,
@@ -18,14 +24,22 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { DataTableShell } from '@/components/data-table-shell'
-import { Loader2, Save, Trophy, Undo2, XCircle } from 'lucide-react'
+import { PostMediaPlayer } from '@/components/media/post-media-player'
+import { Loader2, Play, Save, Search, Trophy, Undo2, XCircle } from 'lucide-react'
 import {
   useWeeklyPerformerSettings,
   useWeeklyPerformerLeaderboard,
+  useWeeklyPerformerContentLeaderboard,
   useWeeklyPerformerHistory,
   useWeeklyPerformerPosts,
 } from '@/hooks/use-weekly-performer'
 import { toast } from '@/hooks/use-toast'
+
+interface PreviewablePost {
+  title: string | null
+  videoUrl: string | null
+  thumbnailUrl: string | null
+}
 
 function initials(name: string | null, username: string) {
   const source = (name || username || '').trim()
@@ -55,6 +69,15 @@ export function BestPerformerSettings() {
     error: leaderboardError,
   } = useWeeklyPerformerLeaderboard()
 
+  // Posts (not users) ranked by likes -- the same post-based ranking the
+  // mobile app shows, so a post can never show up here unless it was
+  // actually created this week.
+  const {
+    data: contentLeaderboard,
+    loading: contentLeaderboardLoading,
+    error: contentLeaderboardError,
+  } = useWeeklyPerformerContentLeaderboard()
+
   const {
     items: historyItems,
     hasMore: historyHasMore,
@@ -74,7 +97,11 @@ export function BestPerformerSettings() {
     loadMore: loadMorePosts,
     toggleExclusion,
     togglingPostId,
+    searchInput,
+    setSearchInput,
   } = useWeeklyPerformerPosts()
+
+  const [previewPost, setPreviewPost] = useState<PreviewablePost | null>(null)
 
   const isDirty = labelInput.trim() !== awardLabel
 
@@ -208,30 +235,36 @@ export function BestPerformerSettings() {
               </>
             ) : (
               'Live top 10, refreshes automatically.'
-            )}
+            )}{' '}
+            Ranked by post (posted this week), same as the mobile app — a
+            creator with multiple posts can appear more than once.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {leaderboardError ? (
             <p className="text-sm text-destructive mb-2">{leaderboardError}</p>
           ) : null}
+          {contentLeaderboardError ? (
+            <p className="text-sm text-destructive mb-2">{contentLeaderboardError}</p>
+          ) : null}
           <DataTableShell
             minWidth="560px"
-            loading={leaderboardLoading}
-            empty={!leaderboardLoading && (leaderboard?.topTen.length ?? 0) === 0}
-            emptyMessage="No likes recorded yet this week."
+            loading={contentLeaderboardLoading}
+            empty={!contentLeaderboardLoading && (contentLeaderboard?.topContent.length ?? 0) === 0}
+            emptyMessage="No posts ranked yet this week."
           >
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-14">Rank</TableHead>
+                  <TableHead>Post</TableHead>
                   <TableHead>User</TableHead>
                   <TableHead className="text-right">Likes this week</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(leaderboard?.topTen ?? []).map((entry) => (
-                  <TableRow key={entry.userId}>
+                {(contentLeaderboard?.topContent ?? []).map((entry) => (
+                  <TableRow key={entry.postId}>
                     <TableCell className="font-medium">
                       {entry.rank === 1 ? (
                         <Badge className="gap-1">
@@ -240,6 +273,36 @@ export function BestPerformerSettings() {
                       ) : (
                         entry.rank
                       )}
+                    </TableCell>
+                    <TableCell className="max-w-[220px]">
+                      <button
+                        type="button"
+                        className="group flex items-center gap-2 text-left"
+                        onClick={() =>
+                          setPreviewPost({
+                            title: entry.title,
+                            videoUrl: entry.videoUrl,
+                            thumbnailUrl: entry.thumbnailUrl,
+                          })
+                        }
+                      >
+                        <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-muted">
+                          {entry.thumbnailUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={entry.thumbnailUrl}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                          ) : null}
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                            <Play className="h-4 w-4 fill-white text-white" />
+                          </span>
+                        </span>
+                        <span className="truncate text-sm font-medium underline-offset-2 group-hover:underline">
+                          {entry.title || 'Untitled'}
+                        </span>
+                      </button>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -278,12 +341,21 @@ export function BestPerformerSettings() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="relative mb-4 max-w-sm">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search by title or username…"
+              className="pl-8"
+            />
+          </div>
           {postsError ? <p className="text-sm text-destructive mb-2">{postsError}</p> : null}
           <DataTableShell
             minWidth="640px"
             loading={postsLoading}
             empty={!postsLoading && posts.length === 0}
-            emptyMessage="No posts uploaded yet this week."
+            emptyMessage={searchInput ? 'No posts match your search.' : 'No posts uploaded yet this week.'}
           >
             <Table>
               <TableHeader>
@@ -299,7 +371,34 @@ export function BestPerformerSettings() {
                 {posts.map((post) => (
                   <TableRow key={post.postId}>
                     <TableCell className="max-w-[220px]">
-                      <p className="text-sm font-medium truncate">{post.title || 'Untitled'}</p>
+                      <button
+                        type="button"
+                        className="group flex items-center gap-2 text-left"
+                        onClick={() =>
+                          setPreviewPost({
+                            title: post.title,
+                            videoUrl: post.videoUrl,
+                            thumbnailUrl: post.thumbnailUrl,
+                          })
+                        }
+                      >
+                        <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-muted">
+                          {post.thumbnailUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={post.thumbnailUrl}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                          ) : null}
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                            <Play className="h-4 w-4 fill-white text-white" />
+                          </span>
+                        </span>
+                        <span className="truncate text-sm font-medium underline-offset-2 group-hover:underline">
+                          {post.title || 'Untitled'}
+                        </span>
+                      </button>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -423,6 +522,26 @@ export function BestPerformerSettings() {
           ) : null}
         </CardContent>
       </Card>
+
+      <Dialog open={!!previewPost} onOpenChange={(open) => !open && setPreviewPost(null)}>
+        <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
+          <DialogHeader className="p-4 pb-2">
+            <DialogTitle className="truncate pr-6">
+              {previewPost?.title || 'Untitled'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="aspect-[9/16] max-h-[70vh] bg-black">
+            {previewPost ? (
+              <PostMediaPlayer
+                source={{ videoUrl: previewPost.videoUrl, thumbnail_url: previewPost.thumbnailUrl }}
+                title={previewPost.title}
+                autoPlay
+                fill
+              />
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

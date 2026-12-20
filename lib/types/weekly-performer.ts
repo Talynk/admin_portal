@@ -16,6 +16,25 @@ export interface WeeklyPerformerLeaderboard {
   totalParticipants: number
 }
 
+export interface WeeklyPerformerContentEntry {
+  rank: number
+  postId: string
+  title: string | null
+  thumbnailUrl: string | null
+  videoUrl: string | null
+  likesCount: number
+  userId: string
+  username: string
+  name: string | null
+  avatarUrl: string | null
+}
+
+export interface WeeklyPerformerContentLeaderboard {
+  weekStart: string
+  weekEnd: string
+  topContent: WeeklyPerformerContentEntry[]
+}
+
 export interface WeeklyPerformerHistoryItem {
   id: string
   weekStart: string
