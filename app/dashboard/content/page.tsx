@@ -127,10 +127,37 @@ export default function ContentPage() {
     | "unfeature"
     | "shadow_ban"
     | "unshadow_ban"
+    | "change_category"
     | null
   >(null);
   const [actionReason, setActionReason] = useState("");
   const [actionExpiresAt, setActionExpiresAt] = useState("");
+  const [categoryOptions, setCategoryOptions] = useState<
+    { id: number; name: string; parentName?: string }[]
+  >([]);
+  const [targetCategoryId, setTargetCategoryId] = useState("");
+
+  // Flat list (main categories + their subcategories) for the "move to
+  // category" picker -- fetched once, lazily, the first time it's opened.
+  const loadCategoryOptions = async () => {
+    if (categoryOptions.length) return;
+    try {
+      const res = await apiClient.getCategories();
+      if (res.success && res.data) {
+        const raw = (res.data as any).data ?? res.data;
+        const flat: { id: number; name: string; parentName?: string }[] = [];
+        (raw as any[]).forEach((main) => {
+          flat.push({ id: main.id, name: main.name });
+          (main.children || []).forEach((child: any) => {
+            flat.push({ id: child.id, name: child.name, parentName: main.name });
+          });
+        });
+        setCategoryOptions(flat);
+      }
+    } catch {
+      // Leave empty -- the Select will just show no options, not crash the dialog.
+    }
+  };
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("all");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
@@ -249,6 +276,7 @@ export default function ContentPage() {
     unfeaturePost,
     shadowBanPost,
     unShadowBanPost,
+    setPostCategory,
     flagPost,
     unflagPost,
   } = usePosts({
@@ -410,6 +438,15 @@ export default function ContentPage() {
       return;
     }
 
+    if (actionType === "change_category" && !targetCategoryId) {
+      toast({
+        title: "Category required",
+        description: "Choose the category to move this post into.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsActionLoading(true);
     try {
       let result;
@@ -446,6 +483,9 @@ export default function ContentPage() {
         case "delete":
           result = await deletePost(selectedVideo.id);
           break;
+        case "change_category":
+          result = await setPostCategory(selectedVideo.id, Number(targetCategoryId));
+          break;
       }
 
       if (result?.success) {
@@ -456,7 +496,9 @@ export default function ContentPage() {
               ? "shadow banned"
               : actionType === "unshadow_ban"
                 ? "un-shadow-banned"
-                : `${actionType}d`;
+                : actionType === "change_category"
+                  ? "moved to the new category"
+                  : `${actionType}d`;
         toast({
           title: "Success",
           description: `Post ${verb} successfully`,
@@ -483,6 +525,7 @@ export default function ContentPage() {
     setActionType(null);
     setActionReason("");
     setActionExpiresAt("");
+    setTargetCategoryId("");
   };
 
   const handleDownload = async (post: any) => {
@@ -1124,6 +1167,10 @@ export default function ContentPage() {
                                     Feature
                                   </Button>
                                 )}
+                                <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleVideoAction(video, "change_category")}>
+                                  <Grid3X3 className="h-3 w-3 mr-1" />
+                                  Category
+                                </Button>
                                 {(video as any).is_shadow_banned ? (
                                   <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleVideoAction(video, "unshadow_ban")}>
                                     <Eye className="h-3 w-3 mr-1" />
@@ -1445,6 +1492,10 @@ export default function ContentPage() {
                                         Add to featured
                                       </DropdownMenuItem>
                                     )}
+                                    <DropdownMenuItem onClick={() => handleVideoAction(video, "change_category")}>
+                                      <Grid3X3 className="mr-2 h-4 w-4" />
+                                      Move to category
+                                    </DropdownMenuItem>
                                     {(video as any).is_shadow_banned ? (
                                       <DropdownMenuItem onClick={() => handleVideoAction(video, "unshadow_ban")}>
                                         <Eye className="mr-2 h-4 w-4" />
@@ -1526,6 +1577,7 @@ export default function ContentPage() {
                 {actionType === "shadow_ban" && "Shadow Ban Post"}
                 {actionType === "unshadow_ban" && "Lift Shadow Ban"}
                 {actionType === "delete" && "Delete Content"}
+                {actionType === "change_category" && "Move to Category"}
               </DialogTitle>
               <DialogDescription>
                 {actionType === "approve" &&
@@ -1544,30 +1596,59 @@ export default function ContentPage() {
                   `Lift the shadow ban on "${selectedVideo?.title}"? It becomes eligible for the feed, Explore, and challenge rankings again.`}
                 {actionType === "delete" &&
                   `Are you sure you want to delete "${selectedVideo?.title}"? This action cannot be undone.`}
+                {actionType === "change_category" &&
+                  `Move "${selectedVideo?.title}" into a different category. This does not change the post's content.`}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
-              <div>
-                <Label htmlFor="reason">
-                  {requiresReason
-                    ? "Reason (required, included in notification to owner)"
-                    : actionType === "shadow_ban"
-                      ? "Reason (optional, internal only — never shown to the owner)"
-                      : "Reason (optional)"}
-                </Label>
-                <Textarea
-                  id="reason"
-                  placeholder="Enter reason for this action..."
-                  value={actionReason}
-                  onChange={(e) => setActionReason(e.target.value)}
-                  aria-invalid={requiresReason && !actionReason.trim()}
-                />
-                {requiresReason && !actionReason.trim() ? (
-                  <p className="mt-1 text-xs text-destructive">
-                    The API rejects this action without a reason.
-                  </p>
-                ) : null}
-              </div>
+              {actionType === "change_category" ? (
+                <div>
+                  <Label htmlFor="target-category">Category</Label>
+                  <Select
+                    value={targetCategoryId}
+                    onValueChange={setTargetCategoryId}
+                    onOpenChange={(open) => {
+                      if (open) void loadCategoryOptions();
+                    }}
+                  >
+                    <SelectTrigger id="target-category">
+                      <SelectValue placeholder="Select a category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categoryOptions.map((cat) => (
+                        <SelectItem key={cat.id} value={String(cat.id)}>
+                          {cat.parentName ? `${cat.parentName} / ${cat.name}` : cat.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {!categoryOptions.length && (
+                    <p className="mt-1 text-xs text-muted-foreground">Loading categories…</p>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <Label htmlFor="reason">
+                    {requiresReason
+                      ? "Reason (required, included in notification to owner)"
+                      : actionType === "shadow_ban"
+                        ? "Reason (optional, internal only — never shown to the owner)"
+                        : "Reason (optional)"}
+                  </Label>
+                  <Textarea
+                    id="reason"
+                    placeholder="Enter reason for this action..."
+                    value={actionReason}
+                    onChange={(e) => setActionReason(e.target.value)}
+                    aria-invalid={requiresReason && !actionReason.trim()}
+                  />
+                  {requiresReason && !actionReason.trim() ? (
+                    <p className="mt-1 text-xs text-destructive">
+                      The API rejects this action without a reason.
+                    </p>
+                  ) : null}
+                </div>
+              )}
               {actionType === "feature" && (
                 <div>
                   <Label htmlFor="expiresAt">
@@ -1598,7 +1679,11 @@ export default function ContentPage() {
               <Button
                 variant={actionType === "delete" ? "destructive" : "default"}
                 onClick={executeAction}
-                disabled={isActionLoading || (requiresReason && !actionReason.trim())}
+                disabled={
+                  isActionLoading ||
+                  (requiresReason && !actionReason.trim()) ||
+                  (actionType === "change_category" && !targetCategoryId)
+                }
                 className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 transition-all duration-200 hover:scale-105 active:scale-95"
               >
                 {isActionLoading ? (
@@ -1616,6 +1701,7 @@ export default function ContentPage() {
                     {actionType === "shadow_ban" && "Shadow Ban"}
                     {actionType === "unshadow_ban" && "Lift Shadow Ban"}
                     {actionType === "delete" && "Delete Content"}
+                    {actionType === "change_category" && "Move Post"}
                   </>
                 )}
               </Button>

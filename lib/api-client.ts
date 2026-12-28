@@ -1253,6 +1253,13 @@ class ApiClient {
     })
   }
 
+  async setPostCategory(postId: string, categoryId: number) {
+    return this.request(`/admin/posts/${postId}/category`, {
+      method: 'PUT',
+      body: JSON.stringify({ category_id: categoryId }),
+    })
+  }
+
   async getPostReports(postId: string) {
     return this.request(`/admin/posts/${postId}/reports`)
   }

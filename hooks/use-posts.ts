@@ -319,6 +319,20 @@ export function usePosts(params: UsePostsParams = {}) {
     }
   }
 
+  const setPostCategory = async (postId: string, categoryId: number) => {
+    try {
+      const response = await apiClient.setPostCategory(postId, categoryId)
+      if (response.success) {
+        await fetchPosts() // Refresh the list
+        return { success: true, data: response.data }
+      } else {
+        return { success: false, error: response.error }
+      }
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'An error occurred' }
+    }
+  }
+
   const unfeaturePost = async (postId: string) => {
     try {
       const response = await apiClient.unfeaturePost(postId)
@@ -407,6 +421,7 @@ export function usePosts(params: UsePostsParams = {}) {
     unfeaturePost,
     shadowBanPost,
     unShadowBanPost,
+    setPostCategory,
     flagPost,
     unflagPost,
   }
